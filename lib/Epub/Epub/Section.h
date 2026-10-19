@@ -307,9 +307,8 @@ class Section {
     // The reader's request for the book, Off for a language never set vertically (FlowContext::requestFor); hashed
     // only when not Off, so a horizontal variant keeps its key. Beside imageRendering, in its padding.
     VerticalText verticalText = VerticalText::Off;
-    // Sibling-size ladder derived from the body font (see FontSizeLadder). Not part of the
-    // property hash: it is a deterministic function of fontId, which is already hashed.
-    // Default (empty) = scale-only fallback, the right behavior for SD fonts.
+    // Rung IDs and ratios are hashed independently of the body font ID.
+    // Default (empty) preserves the selected face's scale-only fallback.
     FontSizeLadder fontSizeLadder;
     // The book's other font families (Publisher Fonts' Accents and All Text), or nullptr. Hashed when it has any and
     // the book's style is in use; empty, a book is laid out as without it. The caller's table, read when a build

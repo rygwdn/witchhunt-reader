@@ -2613,11 +2613,10 @@ bool CssParser::decodeCssStylePayload(const uint8_t* const bytes, CssStyle& styl
   if (!get(&fontSizeMul, sizeof(fontSizeMul)) || !get(&fontSizeFlags, 1)) {
     return false;
   }
-  if ((fontSizeFlags & 0x1) != 0) {
-    style.fontSizeMultiplier = TextScale::fromRaw(fontSizeMul);
-    style.fontSizeRootRelative = (fontSizeFlags & 0x2) != 0;
-    style.defined.fontSizeMultiplier = 1;
-  }
+  // The index can decode multiple records into the same output object.
+  style.defined.fontSizeMultiplier = (fontSizeFlags & 0x1) != 0;
+  style.fontSizeMultiplier = style.defined.fontSizeMultiplier ? TextScale::fromRaw(fontSizeMul) : TextScale();
+  style.fontSizeRootRelative = style.defined.fontSizeMultiplier && (fontSizeFlags & 0x2) != 0;
   style.defined.fontFamily = (fontSizeFlags & 0x4) != 0 ? 1 : 0;
   const bool lineHeightDefined = (fontSizeFlags & 0x8) != 0;
   uint8_t blockFlags = 0;

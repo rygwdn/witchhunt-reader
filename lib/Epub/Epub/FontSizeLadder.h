@@ -17,13 +17,8 @@
 // (their body ID may itself carry a base scale when the card lacks the chosen
 // size -- SdCardFontManager::ensureSizeAlias -- which compounds like any other).
 //
-// Deterministic from the body fontId by construction, so it is deliberately NOT
-// part of the section-cache property hash (fontId already is). That holds WITHIN a
-// firmware version and not across one: adding or removing a rung changes which face
-// a heading resolves to for an unchanged body fontId, so the hash still matches a
-// cache laid out by the old ladder. Changing the shipped rungs is therefore a cache
-// format change and MUST bump SECTION_FILE_VERSION -- adding 20/22/24/26 pt did, and so did
-// turning 20 pt from a real face into a scaled one, which changed every one of those rungs' IDs.
+// Rung IDs and ratios are part of the section-cache property hash, so changing
+// the shipped ladder cannot reuse a layout computed with different faces.
 // Some rungs have no face of their own: 20/22/24/26 pt render the 18 pt master scaled (see
 // GfxRenderer::insertScaledFont). This struct does not need to know which, and that is worth
 // stating because an earlier note here said the opposite.
@@ -119,6 +114,29 @@ struct FontSizeLadder {
   // as residual — exactly the legacy scale-only behavior.
   Resolved resolve(const TextScale size) const {
     Resolved r = native() ? resolveNative(size) : resolveExact(size);
+    // Avoid downsampling bitmap auxiliary glyphs through the 1-bit path.
+    if ((!native() && r.fontId != 0 && r.residual < TextScale()) || inDeadZone(r.residual)) {
+      r.residual = TextScale();
+    }
+    return r;
+  }
+
+  // Bitmap decompression has one non-body slot. Native TTF faces have no such limit.
+  Resolved resolveAgainstBudget(const TextScale size, const int32_t claimedFontId) const {
+    if (native()) return resolve(size);
+    Resolved r{0, size};
+    const int64_t wanted = static_cast<int64_t>(size.raw()) * 100;
+    const auto distance = [wanted](const int64_t rung) { return rung > wanted ? rung - wanted : wanted - rung; };
+    for (int i = 0; claimedFontId != 0 && i < count; ++i) {
+      if (rungs[i].fontId != claimedFontId) continue;
+      const int64_t claimed = static_cast<int64_t>(rungs[i].sizePct) << TextScale::kShift;
+      if (distance(claimed) < distance(int64_t{100} << TextScale::kShift)) {
+        r.fontId = claimedFontId;
+        r.residual = TextScale::ratio(wanted, claimed);
+        if (r.residual < TextScale()) r.residual = TextScale();
+      }
+      break;
+    }
     if (inDeadZone(r.residual)) r.residual = TextScale();
     return r;
   }

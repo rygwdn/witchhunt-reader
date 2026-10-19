@@ -31,6 +31,11 @@ struct BlockStyle {
   // cap, effectiveWidth collapses to 1-2 words per line and justification dumps
   // the remaining space into a single gap.
   static constexpr int MAX_HORIZONTAL_INSET_EM = 4;
+  // Large reader font sizes must not let publisher insets consume the column.
+  static constexpr int horizontalInsetCap(const int emSize, const int viewportWidth) {
+    const int emCap = emSize * MAX_HORIZONTAL_INSET_EM;
+    return viewportWidth > 0 ? std::min(emCap, (15 * viewportWidth + 50) / 100) : emCap;
+  }
 
   CssTextAlign alignment = CssTextAlign::Justify;
 
@@ -194,7 +199,7 @@ struct BlockStyle {
                                  const uint16_t viewportWidth = 0) {
     BlockStyle blockStyle;
     const int vw = viewportWidth;
-    const auto maxHorizontalInsetPx = static_cast<int16_t>(emSize * MAX_HORIZONTAL_INSET_EM);
+    const auto maxHorizontalInsetPx = static_cast<int16_t>(horizontalInsetCap(emSize, vw));
     // Resolve all CssLength values to pixels using the current font's em size and viewport width
     blockStyle.marginTop = cssStyle.marginTop.toPixelsInt16(emSize, vw);
     blockStyle.marginBottom = cssStyle.marginBottom.toPixelsInt16(emSize, vw);

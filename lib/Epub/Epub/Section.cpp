@@ -545,12 +545,14 @@ void Section::becomeCarried(const BuildParams& p) {
 }
 
 uint32_t Section::calculatePropertyHash(const BuildParams& p) {
-  uint8_t buffer[104];
+  uint8_t buffer[160];
   static_assert(sizeof(buffer) >= 23 + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint16_t) +
                                       BlockFontFamilies::kMaxFamilies * 3 * sizeof(int32_t) + sizeof(uint8_t) +
-                                      sizeof(uint32_t) + sizeof(uint8_t) + sizeof(uint8_t),
+                                      sizeof(uint32_t) + sizeof(uint8_t) + sizeof(uint8_t) +
+                                      sizeof(p.fontSizeLadder.count) +
+                                      FontSizeLadder::kMaxRungs * (sizeof(int32_t) + sizeof(uint16_t)),
                 "the settings (23 B), Book's style line spacing, every family, the vertical request, the "
-                "hyphenation patterns, the body size and the paragraph indent fit");
+                "hyphenation patterns, the body size, every ladder rung and the paragraph indent fit");
   size_t offset = 0;
 
   auto append = [&](const void* ptr, size_t size) {
@@ -604,8 +606,17 @@ uint32_t Section::calculatePropertyHash(const BuildParams& p) {
   }
   // Only when the book's sizes are taken relative to it: a book whose running text is at the reader's size keeps its
   // key, and so does every book with normalization or its style off.
-  if (p.fontSizeNormalization && p.embeddedStyle && p.bodySizePct != 100) {
-    append(&p.bodySizePct, sizeof(p.bodySizePct));
+  if (p.fontSizeNormalization && p.embeddedStyle) {
+    if (p.bodySizePct != 100) {
+      append(&p.bodySizePct, sizeof(p.bodySizePct));
+    }
+    if (p.fontSizeLadder.count != 0) {
+      append(&p.fontSizeLadder.count, sizeof(p.fontSizeLadder.count));
+      for (int i = 0; i < p.fontSizeLadder.count; ++i) {
+        append(&p.fontSizeLadder.rungs[i].fontId, sizeof(p.fontSizeLadder.rungs[i].fontId));
+        append(&p.fontSizeLadder.rungs[i].sizePct, sizeof(p.fontSizeLadder.rungs[i].sizePct));
+      }
+    }
   }
   // Only when the reader chose one: Book's Style, the default, keeps the key every chapter had before the setting.
   if (p.paragraphIndent != static_cast<uint8_t>(ParagraphIndent::FromBook)) {

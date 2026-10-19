@@ -589,10 +589,10 @@ TEST(FontSizeLadderTest, SnapsToNearestRungWithResidual) {
   const auto h1 = ladder.resolve(pct(160));
   EXPECT_EQ(h1.fontId, 105);
   EXPECT_NEAR(value(h1.residual), 160.0f / 128.0f, 1e-5f);
-  // 80% (footnote) → nearest rung is 12 pt (85%), residual < 1.
+  // The 12 pt bitmap face is preferred to downsampling it at 80%.
   const auto small = ladder.resolve(pct(80));
   EXPECT_EQ(small.fontId, 102);
-  EXPECT_NEAR(value(small.residual), 80.0f / 85.0f, 1e-5f);
+  EXPECT_TRUE(small.residual.isOne());
   // Exact rung hit → residual 1.0.
   const auto exact = ladder.resolve(pct(114));
   EXPECT_EQ(exact.fontId, 104);
@@ -617,10 +617,10 @@ TEST(FontSizeLadderTest, ResidualDeadZoneSnapsToNativeGlyphs) {
   const auto nearBody = ladder.resolve(pct(98));
   EXPECT_EQ(nearBody.fontId, 0);
   EXPECT_NEAR(value(nearBody.residual), 1.0f, 1e-5f);
-  // 80% → 12 pt rung, residual 0.941 — OUTSIDE the zone, stays scaled.
+  // Bitmap auxiliary faces also avoid downsampling outside the dead zone.
   const auto scaled = ladder.resolve(pct(80));
   EXPECT_EQ(scaled.fontId, 102);
-  EXPECT_NEAR(value(scaled.residual), 80.0f / 85.0f, 1e-5f);
+  EXPECT_TRUE(scaled.residual.isOne());
   // Empty ladder (SD fonts): the zone applies to the pure-scale residual too.
   const FontSizeLadder empty;
   EXPECT_NEAR(value(empty.resolve(pct(102)).residual), 1.0f, 1e-5f);
@@ -694,15 +694,19 @@ TEST(FontSizeLadderTest, AnIncompleteNativeLadderIsIgnored) {
   EXPECT_NEAR(1.6f, value(ladder.resolve(pct(160)).residual), 1e-5f);  // the scale fallback
 }
 
-// scaleOf undoes resolve: the chosen font's size times the residual is the size asked for, which
-// is how the chapter parser puts a body-relative (rem) span into an already resolved block.
-TEST(FontSizeLadderTest, ScaleOfTimesResidualIsTheResolvedSize) {
+// Native and scale-only ladders honor the requested size. Bitmap faces may be enlarged
+// to avoid losing antialiasing through the downscale path.
+TEST(FontSizeLadderTest, ResolvedSizeHonorsNativeSizingAndBitmapLegibilityFloor) {
   for (const auto& ladder : {serif14Ladder(), nativeLadder(), FontSizeLadder{}}) {
     for (const int percent : {60, 80, 100, 114, 160, 240}) {
       const auto r = ladder.resolve(pct(percent));
       const float size = value(ladder.scaleOf(r.fontId) * r.residual);
-      // Within the residual dead zone: resolve snaps a residual that close to 1.0.
-      EXPECT_NEAR(percent / 100.0f, size, percent / 100.0f * FontSizeLadder::kResidualDeadZonePct / 100.0f) << percent;
+      if (!ladder.native() && r.fontId != 0 && size > percent / 100.0f + 1e-5f) {
+        EXPECT_TRUE(r.residual.isOne());
+      } else {
+        EXPECT_NEAR(percent / 100.0f, size, percent / 100.0f * FontSizeLadder::kResidualDeadZonePct / 100.0f)
+            << percent;
+      }
     }
   }
   EXPECT_TRUE(serif14Ladder().scaleOf(0).isOne());
@@ -915,4 +919,20 @@ TEST(HyphenationSearch, TheWidestFittingPrefixIsChosenAtEveryColumn) {
     }
   }
   Hyphenator::setPreferredLanguage("");
+}
+TEST(FontSizeLadderTest, ClaimedBitmapFaceCompetesWithBodyWithoutRestrictingNativeFaces) {
+  FontSizeLadder ladder;
+  ladder.addRung(202, 75);
+  ladder.addRung(203, 88);
+  const auto closerClaim = ladder.resolveAgainstBudget(pct(83), 202);
+  EXPECT_EQ(202, closerClaim.fontId);
+  EXPECT_NEAR(83.0f / 75.0f, value(closerClaim.residual), 1e-5f);
+  const auto closerBody = ladder.resolveAgainstBudget(pct(90), 202);
+  EXPECT_EQ(0, closerBody.fontId);
+  EXPECT_EQ(pct(90), closerBody.residual);
+  const auto down = ladder.resolveAgainstBudget(pct(79), 203);
+  EXPECT_EQ(203, down.fontId);
+  EXPECT_TRUE(down.residual.isOne());
+  EXPECT_EQ(nativeLadder().resolve(pct(160)).fontId,
+            nativeLadder().resolveAgainstBudget(pct(160), 202).fontId);
 }
