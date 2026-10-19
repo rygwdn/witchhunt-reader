@@ -1141,9 +1141,10 @@ bool ChapterHtmlSlimParser::ensureHeapForTextLayout(const char* phase, const Par
   // one outcome this gate exists to prevent.
   // See EHP_TEXT_LAYOUT_HARD_MIN_MAX_ALLOC_ARENA: with line bytes in the arena the heap floor
   // only has to cover the per-paragraph vectors.
-  const size_t hardContigFloor = buildArena_ == nullptr ? MIN_MAX_ALLOC_FOR_TEXT_LAYOUT_HARD
-                                 : bionicReadingEnabled ? MIN_MAX_ALLOC_FOR_TEXT_LAYOUT_HARD_ARENA_BIONIC
-                                                        : MIN_MAX_ALLOC_FOR_TEXT_LAYOUT_HARD_ARENA;
+  const size_t hardContigFloor = buildArena_ == nullptr || collectingHeadings_
+                                    ? MIN_MAX_ALLOC_FOR_TEXT_LAYOUT_HARD
+                                    : bionicReadingEnabled ? MIN_MAX_ALLOC_FOR_TEXT_LAYOUT_HARD_ARENA_BIONIC
+                                                           : MIN_MAX_ALLOC_FOR_TEXT_LAYOUT_HARD_ARENA;
   if (freeHeap >= MIN_FREE_HEAP_FOR_TEXT_LAYOUT_HARD && maxAllocHeap >= hardContigFloor - LARGEST_FREE_BLOCK_SLACK) {
     // Deliberately does NOT latch image handling off any more. This gate trips on a transient dip
     // — and trips often, because the soft floor (12 * 1024) is a value the allocator can never
@@ -1496,10 +1497,13 @@ bool ChapterHtmlSlimParser::flushPartWordBuffer() {
     // line of kSplitRegrowth tokens or fewer leaves the threshold at 96, as before.
     const size_t threshold = splitThreshold();
     if (currentTextBlock->size() > threshold &&
-        !(rubyDepth_ >= 0 && currentTextBlock->size() <= threshold + kRubyGroupSlack) && !splitLongBlock()) {
-      partWordBufferIndex = 0;
-      nextWordContinues = false;
-      return false;
+        !(rubyDepth_ >= 0 && currentTextBlock->size() <= threshold + kRubyGroupSlack)) {
+      flushHeadingRun(kKeepWithNextLines * effectiveLineHeight(currentTextBlock->getBlockStyle()));
+      if (!splitLongBlock()) {
+        partWordBufferIndex = 0;
+        nextWordContinues = false;
+        return false;
+      }
     }
   }
   partWordBufferIndex = 0;
@@ -1805,6 +1809,7 @@ bool ChapterHtmlSlimParser::addKeptSpaces(const char* const run, const int lengt
 }
 
 void ChapterHtmlSlimParser::noteElementOnPage(const uint32_t offset) {
+  if (collectingHeadings_) return;
   if (currentPageVisibleOffsetSet_) return;
   currentPageVisibleOffset_ = offset;
   currentPageVisibleOffsetSet_ = true;
@@ -1844,6 +1849,7 @@ void ChapterHtmlSlimParser::emitPage() {
     layoutFailed = true;
     saxParser_.stop();
   }
+
   carriedTop_ = false;
   if (!boxScopes_.empty() && currentPage) sliceBoxesAtPageEnd();
   // A page with no noted element (nothing but spacing) starts where the next element does, which
@@ -1955,6 +1961,7 @@ ChapterHtmlSlimParser::BoxPlan ChapterHtmlSlimParser::planBox(const char* name, 
 }
 
 void ChapterHtmlSlimParser::openBox(BoxScope box) {
+  flushHeadingRun(0);  // The frame starts after the heading, not in the staged run's coordinate space.
   if (layoutFailed || !currentTextBlock) return;
   // All the scopes a build can open, at its first box: one block of kMaxBoxScopes, not a ladder of them.
   if (!heapReserveFor(boxScopes_, boxScopes_.empty() ? kMaxBoxScopes : 1)) {
@@ -2159,6 +2166,7 @@ void ChapterHtmlSlimParser::stopForHeap(const char* what, const size_t bytes) {
 void ChapterHtmlSlimParser::applyPendingPageBreak() {
   if (!pageBreakPending_) return;
   pageBreakPending_ = false;
+  flushHeadingRun();
   if (currentPage && !currentPage->elements.empty()) emitPage();
 }
 
@@ -2238,9 +2246,9 @@ TextBlock::ArenaRoom* ChapterHtmlSlimParser::lineRoom() {
 }
 
 void ChapterHtmlSlimParser::wireParagraphLines(ParsedText& text) {
-  text.setLineArena(buildArena_, lineRoom());
+  text.setLineArena(collectingHeadings_ ? nullptr : buildArena_, collectingHeadings_ ? nullptr : lineRoom());
   text.setWordCache(&wordCache_);
-  if (buildArena_) {
+  if (buildArena_ && !collectingHeadings_) {
     text.setBeforeLineHook([this](const uint8_t maxSizePct, bool annotated) { beforeLineHook(maxSizePct, annotated); });
   } else {
     text.setBeforeLineHook(nullptr);
@@ -2411,6 +2419,7 @@ void ChapterHtmlSlimParser::endExternalPageBreakAnchors() {
 
 void ChapterHtmlSlimParser::attachPendingFloatImage(BlockStyle& bs) {
   if (!pendingInlineImage_.active) return;
+  flushHeadingRun();
   if (!ensurePage()) return;
 
   const int16_t imgH = pendingInlineImage_.height;
@@ -2567,6 +2576,7 @@ void ChapterHtmlSlimParser::startDropCap(const CssStyle& cssStyle, const bool fi
 }
 
 void ChapterHtmlSlimParser::finalizePendingDropCap() {
+  flushHeadingRun();
   pendingDropCap_.active = false;
   const int textLen = pendingDropCap_.textLen;
   pendingDropCap_.textLen = 0;
@@ -3355,6 +3365,7 @@ void ChapterHtmlSlimParser::startElement(void* userData, const char* name, const
         }
       }
     }
+    self->flushHeadingRun();
     // Give the table the box its own CSS asks for. Ported from CrossInk commit 61c8d78f
     // ("feat: improve table rendering (#89)", Julia <julia@uxj.io>), which sizes the grid from
     // the table's block inset; we reuse BlockStyle::fromCssStyle so the 4em inset cap and the
@@ -3901,6 +3912,7 @@ void ChapterHtmlSlimParser::startElement(void* userData, const char* name, const
                   const BlockStyle parentBlockStyle = self->currentTextBlock->getBlockStyle();
                   self->startNewTextBlock(parentBlockStyle);
                 }
+                self->flushHeadingRun();
                 self->placeImageWithBlockSpacing(cachedImagePath, resolvedPath, alt, displayWidth, displayHeight,
                                                  self->visibleTextOffset_,
                                                  self->imageLinkHash(displayWidth, displayHeight));
@@ -4378,6 +4390,7 @@ void ChapterHtmlSlimParser::startElement(void* userData, const char* name, const
     }
     self->clearSpentBlockDirection(self->depth);
     self->applyPendingPageBreak();
+    self->flushHeadingRun(0);
     // A rule the book leaves nothing to draw of only ends the block: a section break that is a centred dash, with the
     // <hr> kept for the structure, has no line and takes no room.
     if (!self->embeddedStyle || !cssStyle.hidesRule()) {
@@ -5483,7 +5496,11 @@ void ChapterHtmlSlimParser::flushAnchorsInRange(const int firstIndex, const int 
   for (size_t i = 0; i < anchorsAwaitingLine_.size(); ++i) {
     AnchorAwaitingLine& entry = anchorsAwaitingLine_[i];
     if (entry.wordIndex >= firstIndex && entry.wordIndex <= lastIndex) {
-      recordAnchor(std::move(entry.id), static_cast<uint16_t>(completedPageCount));
+      if (collectingHeadings_) {
+        if (!pushOrStop(headingRunAnchors_, std::move(entry.id), "the anchors in a heading run")) return;
+      } else {
+        recordAnchor(std::move(entry.id), static_cast<uint16_t>(completedPageCount));
+      }
     } else {
       if (kept != i)
         anchorsAwaitingLine_[kept] = std::move(entry);  // never onto itself: a string's self-move clears it
@@ -5798,6 +5815,7 @@ bool ChapterHtmlSlimParser::finalize() {
   // success scenario still flushes whatever pages were produced.
   if (currentTextBlock) {
     makePages();
+    flushHeadingRun();
     // A box whose element never closed closes with the chapter; a parse that stopped early leaves its boxes to the last
     // page's slice, open below.
     while (!boxScopes_.empty() && !layoutFailed && !streamFailed) closeBox();
@@ -5950,19 +5968,50 @@ ParsedText::LineProcessResult ChapterHtmlSlimParser::addLineToPage(std::unique_p
       currentTextBlock ? currentTextBlock->lineObjects() : std::span<const ParsedText::LineObject>();
   const LineText text = lineText(lineStyle, lineHeight, maxPct, band);
   const LineImageBox box = images.empty() ? LineImageBox{lineHeight, 0} : lineImageBox(text, images);
-  lineHeight = box.height;
+  lineHeight = std::max(1, box.height);
+  const int headingReserve =
+      collectingHeadings_
+          ? kKeepWithNextLines * lineCompression.apply(renderer.getLineHeight(fontId))
+          : 0;
+
+  if (collectingHeadings_ && headingRun_ && !headingRun_->elements.empty() &&
+      (currentPageNextY + lineHeight + headingReserve > viewportHeight ||
+       headingRunAnchors_.size() + anchorsAwaitingLine_.size() > MAX_ANCHORS_AWAITING_LINE)) {
+    headingRunHeight_ = currentPageNextY;
+    flushHeadingRun();
+  }
+  if (collectingHeadings_ && !headingRun_) {
+    // One viewport of unplaced render slices, not another framebuffer or retained page arena.
+    headingRun_ = makeUniqueNoThrow<Page>();
+    if (!headingRun_ || !heapReserveFor(headingRun_->elements, Page::TYPICAL_ELEMENTS)) {
+      layoutFailed = true;
+      return ParsedText::LineProcessResult::Accepted;
+    }
+    headingRunOffset_ = lineVisibleOffset;
+  }
+  struct RestoreOutputPage {
+    std::unique_ptr<Page>& output;
+    std::unique_ptr<Page>& pending;
+    bool collecting;
+    ~RestoreOutputPage() {
+      if (collecting) output.swap(pending);
+    }
+  } restore{currentPage, headingRun_, collectingHeadings_};
+  if (collectingHeadings_) currentPage.swap(headingRun_);
 
   // No page to put it on: the build has stopped (ensurePage, emitPage), and the line goes as a refused PageLine does.
   if (!ensurePage()) return ParsedText::LineProcessResult::Accepted;
 
-  if (currentPageNextY + lineHeight > viewportHeight || keepTogetherBreak(lineHeight) ||
-      lineImagesFillPage(images.size())) {
+  if (!collectingHeadings_ &&
+      (currentPageNextY + lineHeight > viewportHeight || keepTogetherBreak(lineHeight) ||
+       lineImagesFillPage(images.size()))) {
     if (buildArena_ != nullptr) {
       // The line was made in this page's block, which emitPage() rewinds: beforeLineHook's test said it fits.
       line.reset();
       stopOnLinesPastTheirPage("a line");
       return ParsedText::LineProcessResult::Accepted;
     }
+
     emitPage();
     if (!currentPage) return ParsedText::LineProcessResult::Accepted;
   }
@@ -5970,8 +6019,11 @@ ParsedText::LineProcessResult ChapterHtmlSlimParser::addLineToPage(std::unique_p
   // The page's last line must not end in a hyphenated word: also when the page ends early, before
   // the next line, to keep a widow or an orphan off it.
   const bool noRoomForAnotherLine =
-      currentPageNextY + lineHeight <= viewportHeight &&
-      (currentPageNextY + (lineHeight * 2) > viewportHeight || keepTogetherBreak(lineHeight, /*nextLine=*/true));
+      collectingHeadings_
+          ? currentPageNextY + lineHeight * 2 + headingReserve > viewportHeight
+          : currentPageNextY + lineHeight <= viewportHeight &&
+                (currentPageNextY + lineHeight * 2 > viewportHeight ||
+                 keepTogetherBreak(lineHeight, /*nextLine=*/true));
   if (lineEndsWithHyphenatedWord && !suppressHyphenationRetry && noRoomForAnotherLine) {
     const std::string linePreview = buildTextBlockPreview(line.get());
     LOG_TRC("EHP", "Requesting line rerender without hyphenation to avoid page-break split word: %s",
@@ -6017,7 +6069,8 @@ ParsedText::LineProcessResult ChapterHtmlSlimParser::addLineToPage(std::unique_p
     // In the page's block of the line arena under the line's room, as its TextBlock is (memory-and-parsing 9c): the
     // page is serialised and destroyed before emitPage() rewinds that block.
     auto pageLine = PageLine::make(std::move(line), xOffset, static_cast<int16_t>(currentPageNextY + box.textTop),
-                                   buildArena_, lineRoom());
+                                   collectingHeadings_ ? nullptr : buildArena_,
+                                   collectingHeadings_ ? nullptr : lineRoom());
     if (!pageLine) {
       // Accepted, not a retry: the line is gone either way, and retrying would just fail again.
       LOG_ERR("EHP", "Dropping line: PageLine allocation failed");
@@ -6153,16 +6206,107 @@ size_t ChapterHtmlSlimParser::splitThresholdAfter(const size_t keptTokens) {
 size_t ChapterHtmlSlimParser::splitThreshold() const { return splitThresholdAfter(splitKeptTokens_); }
 
 void ChapterHtmlSlimParser::applySplitCapacity() {
-  // The split fires on the token past the threshold, so the block never holds more than threshold + 1 of them, but
-  // for the few a ruby group may hold it up (kRubyGroupSlack), which the arrays then take by 16s.
+  // Bound split blocks, allowing the ruby group slack used by flushPartWordBuffer().
   if (currentTextBlock) currentTextBlock->setSplitCapacity(splitThreshold() + 1);
 }
 
+void ChapterHtmlSlimParser::flushHeadingRun(const int followingHeight) {
+  if (!headingRun_ || headingRun_->elements.empty()) return;
+  const int following = followingHeight >= 0
+                            ? followingHeight
+                            : kKeepWithNextLines *
+                                  lineCompression.apply(renderer.getLineHeight(fontId));
+  const bool collecting = collectingHeadings_;
+  if (collecting) {
+    currentPageNextY = headingLiveY_;
+    lastBlockMarginBottom = headingLiveMarginBottom_;
+    collectingHeadings_ = false;
+  }
+  auto run = std::move(headingRun_);
+  int16_t trimTop = 0;
+  if (currentPage && !currentPage->elements.empty() &&
+      currentPageNextY + headingRunHeight_ + following > viewportHeight) {
+    emitPage();
+    trimTop = run->elements.front()->yPos;
+  }
+  if (!currentPage) currentPage = makeUniqueNoThrow<Page>();
+  if (!currentPage || !heapReserveFor(currentPage->elements, run->elements.size())) {
+    layoutFailed = true;
+  } else {
+    const int16_t y = currentPageNextY;
+    for (auto& element : run->elements) {
+      element->yPos += y - trimTop;
+      currentPage->elements.push_back(std::move(element));
+    }
+    for (const auto& footnote : run->footnotes) {
+      if (!currentPage->addFootnote(footnote.number, footnote.href))
+        noteCapOverflow(kCapFootnotesPerPage, "footnote links per page");
+    }
+    noteElementOnPage(headingRunOffset_);
+    for (auto& id : headingRunAnchors_) recordAnchor(std::move(id), static_cast<uint16_t>(completedPageCount));
+    currentPageNextY += headingRunHeight_ - trimTop;
+    lastBlockMarginBottom = headingRunMarginBottom_;
+  }
+  headingRunAnchors_.clear();
+  headingRunHeight_ = 0;
+  headingRunMarginBottom_ = 0;
+  if (collecting) {
+    headingLiveY_ = currentPageNextY;
+    headingLiveMarginBottom_ = lastBlockMarginBottom;
+    currentPageNextY = 0;
+    lastBlockMarginBottom = 0;
+    collectingHeadings_ = true;
+  }
+}
+
 void ChapterHtmlSlimParser::makePages() {
-  splitKeptTokens_ = 0;  // the block is drained here (a table, hr or caption opens without startNewTextBlock)
+  splitKeptTokens_ = 0;
   applySplitCapacity();
   if (rubyDepth_ >= 0) rubyGroupStart_ = kNoRubyGroup;  // the block is laid out and drained: a ruby's bases go with it
   lineImagesKeptAtSplit_ = 0;
+  if (!layoutFailed && currentTextBlock && !currentTextBlock->isEmpty()) {
+    // Resolve once, before measuring either the heading run or its following body lines.
+    if (!currentTextBlock->isContinuation()) currentTextBlock->foldUniformWordSizes();
+    resolveBlockFont(currentTextBlock->getBlockStyle());
+  }
+  const bool heading = currentTextBlock && !currentTextBlock->isEmpty() &&
+                       currentTextBlock->getBlockStyle().keepWithNext &&
+                       !currentTextBlock->isContinuation() &&
+                       currentTextBlock->getBlockStyle().floatZoneCount == 0 &&
+                       !vertical_ && !carried_ && !carriedTop_ && !census_ && !currentTable && boxScopes_.empty() &&
+                       pendingLineImages_.empty() &&
+                       !deferredPageImage_ && !deferredDropCapLine_ && activeFloatBottom_ == 0 &&
+                       effectiveLineHeight(currentTextBlock->getBlockStyle()) > 0;
+  if (!heading) {
+    const int bodyHeight = currentTextBlock && !currentTextBlock->isEmpty()
+                               ? kKeepWithNextLines * effectiveLineHeight(currentTextBlock->getBlockStyle()) +
+                                     std::max<int>(currentTextBlock->getBlockStyle().marginTop -
+                                                       headingRunMarginBottom_,
+                                                   0) +
+                                     std::max<int>(currentTextBlock->getBlockStyle().paddingTop, 0)
+                               : -1;
+    flushHeadingRun(bodyHeight);
+    makePagesNow();
+    return;
+  }
+  headingLiveY_ = currentPageNextY;
+  headingLiveMarginBottom_ = lastBlockMarginBottom;
+  const uint16_t liveParagraphLines = paragraphLinesOnPage_;
+  currentPageNextY = headingRunHeight_;
+  lastBlockMarginBottom = headingRun_ ? headingRunMarginBottom_ : headingLiveMarginBottom_;
+  collectingHeadings_ = true;
+  wireTextBlock();
+  makePagesNow();
+  headingRunHeight_ = currentPageNextY;
+  headingRunMarginBottom_ = lastBlockMarginBottom;
+  currentPageNextY = headingLiveY_;
+  lastBlockMarginBottom = headingLiveMarginBottom_;
+  paragraphLinesOnPage_ = liveParagraphLines;
+  collectingHeadings_ = false;
+  wireTextBlock();
+}
+
+void ChapterHtmlSlimParser::makePagesNow() {
   if (layoutFailed) {
     currentTextBlock.reset();
     pendingLineImages_.clear();
@@ -6190,11 +6334,10 @@ void ChapterHtmlSlimParser::makePages() {
   // per-word sizes (a span wrapping the whole paragraph) fold into the block multiplier
   // first so they benefit too; continuations skip the fold — their first chunk already
   // laid out with the resolved style, and resolveBlockFont is a no-op on them anyway.
-  if (!currentTextBlock->isContinuation()) {
-    currentTextBlock->foldUniformWordSizes();
+  if (!currentTextBlock->getBlockStyle().fontResolved) {
+    if (!currentTextBlock->isContinuation()) currentTextBlock->foldUniformWordSizes();
+    resolveBlockFont(currentTextBlock->getBlockStyle());
   }
-  resolveBlockFont(currentTextBlock->getBlockStyle());
-
   if (!applyBlockTopSpacing()) {
     currentTextBlock.reset();
     return;
@@ -6266,9 +6409,10 @@ void ChapterHtmlSlimParser::makePages() {
   // Fallback: transfer any remaining pending footnotes to current page.
   // Normally addLineToPage handles this via word-index tracking, but this catches
   // edge cases where a footnote's word index equals the exact block size.
-  if (!pendingFootnotes.empty() && currentPage) {
+  Page* const footnotePage = collectingHeadings_ ? headingRun_.get() : currentPage.get();
+  if (!pendingFootnotes.empty() && footnotePage) {
     for (const auto& [idx, fn] : pendingFootnotes) {
-      if (!currentPage->addFootnote(fn.number, fn.href))
+      if (!footnotePage->addFootnote(fn.number, fn.href))
         noteCapOverflow(kCapFootnotesPerPage, "footnote links per page");
     }
     pendingFootnotes.clear();
@@ -6662,6 +6806,7 @@ void ChapterHtmlSlimParser::placeBackgroundImage(const std::string& resolvedPath
   // That drained the block after the element's close-tag reset had run: the next paragraph merges into it.
   clearSpentBlockDirection(elementDepth);
   applyPendingPageBreak();
+  flushHeadingRun();
   uint16_t nativeWidth = 0;
   uint16_t nativeHeight = 0;
   auto image = buildImageFromEpubPath(resolvedPath, {}, static_cast<uint16_t>(viewportWidth),
