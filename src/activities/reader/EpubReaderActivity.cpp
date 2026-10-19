@@ -6715,6 +6715,7 @@ void EpubReaderActivity::renderContents(RenderLock& lock, std::unique_ptr<Page> 
   fcm->resetStats();
 
   const int viewportHeight = std::max(0, renderer.getScreenHeight() - orientedMarginTop - orientedMarginBottom);
+  const int viewportWidth = std::max(0, renderer.getScreenWidth() - orientedMarginLeft - orientedMarginRight);
   const int contentTop = orientedMarginTop + ReaderPageLayout::imageOnlyPageYOffset(*page, viewportHeight);
 
   // Building through a chapter's last pages, Background-B kept the secondary buffer for its build of the next one
@@ -7175,7 +7176,7 @@ void EpubReaderActivity::renderContents(RenderLock& lock, std::unique_ptr<Page> 
   lastPageDisplayModeByte_ = renderer.getLastDisplayModeByte();
   const auto tDisplay = millis();
 
-  // Schedule a half-refresh on the next page turn after an image page to reduce ghosting. A redraw of the page on
+  // Schedule a half-refresh on the next page turn after a significant image page. A redraw of the page on
   // screen kept the debt its earlier draw left (above); a redraw in Black & White replaces that draw's gray and drops
   // it. The placeholder test stats each image's cache, so only where the mode owes the refresh at all.
   // Must be checked BEFORE page is moved into pendingGrayscale_ below.
@@ -7183,7 +7184,8 @@ void EpubReaderActivity::renderContents(RenderLock& lock, std::unique_ptr<Page> 
   // page leave more behind than the gray it would have had.
   const uint8_t imageMode = imageRenderingSetting();
   const bool drewImages = ReaderImageMode::imagePageOwesRefresh(imageMode) && page->hasImages() &&
-                          !page->allImagesArePlaceholders(effectiveForceLoad, imageMonochrome);
+                          !page->allImagesArePlaceholders(effectiveForceLoad, imageMonochrome) &&
+                          page->hasSignificantImages(viewportWidth, viewportHeight);
   pendingHalfRefreshAfterImagePage =
       ReaderImageMode::refreshOwedAfterDraw(pendingHalfRefreshAfterImagePage, drewImages, imageMode);
 
@@ -7592,6 +7594,7 @@ void EpubReaderActivity::displayPreRenderedPage(const Page& page, const int orie
                                                 const int orientedMarginLeft) {
   const ReaderUtils::ReaderRefreshScope readerRefresh;
   const int viewportHeight = std::max(0, renderer.getScreenHeight() - orientedMarginTop - orientedMarginBottom);
+  const int viewportWidth = std::max(0, renderer.getScreenWidth() - orientedMarginLeft - orientedMarginRight);
   const int contentTop = orientedMarginTop + ReaderPageLayout::imageOnlyPageYOffset(page, viewportHeight);
 
 #if DEBUG_BACKGROUND_WORK
@@ -7662,12 +7665,10 @@ void EpubReaderActivity::displayPreRenderedPage(const Page& page, const int orie
   lastPageRefreshMode_ = renderer.getLastRefreshMode();
   lastPageDisplayModeByte_ = renderer.getLastDisplayModeByte();
 
-  // The image-page bookkeeping renderContents() does, in the form it takes for a pre-rendered
-  // page: the pre-render shows a page only when every image on it replayed from its cache, so
-  // none is a placeholder, and the half refresh that clears an image's grey particles is armed
-  // for the page after it whenever it has images at all.
+  // Cached images cannot be placeholders; use the same coverage gate as renderContents().
   pageHasPlaceholders = false;
-  if (page.hasImages() && ReaderImageMode::imagePageOwesRefresh(imageRenderingSetting())) {  // as renderContents()
+  if (page.hasImages() && page.hasSignificantImages(viewportWidth, viewportHeight) &&
+      ReaderImageMode::imagePageOwesRefresh(imageRenderingSetting())) {  // as renderContents()
     pendingHalfRefreshAfterImagePage = true;
   }
 

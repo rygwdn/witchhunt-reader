@@ -146,6 +146,7 @@ add_executable(EpubPipelineTest
   SectionSetupHeapTest.cpp
   TableRowFallbackArenaTest.cpp
   AnchorMapTest.cpp
+  PageSignificantImagesTest.cpp
   AnchorPageAccuracyTest.cpp
   TocBoundariesAfterBuildTest.cpp
   SpanAnchorTest.cpp
