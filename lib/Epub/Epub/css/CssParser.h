@@ -138,6 +138,8 @@ class CssParser {
   // v28: `font-family` is parsed and persisted (its first family, hashed; see fontFamilyHash), and
   //      @font-face rules are recorded in a side file (see loadFontFaces). A v27 compile never
   //      looked at either, so a book's embedded fonts would stay unknown.
+  // v30: `text-transform` (the case the text is displayed in) is kept, so a rule that sets it
+  //      survives the compile and the style payload carries it.
   // v29: `font-family` also keeps the list's generic serif or sans-serif (CssFontFamily), which v28
   //      dropped.
   // v30: `line-height` is persisted, as a multiple of the font size; v29 dropped it from the cache and
@@ -146,8 +148,6 @@ class CssParser {
   //      in bits 3-6 of the smallCaps byte, defined in bit 2; in the resident pool, extra bit 5 and a mark byte.
   // v32: what an <hr> leaves to draw (CssStyle::ruleBorder), from the border and background properties: bits 6-7 of the
   //      visibility flags byte; in the resident pool, bits 6-7 of the extra byte.
-  // v33: class and id names in selectors keep their case (only element names fold). A v32 cache stores them
-  //      lowercased, so a mixed-case class would no longer match its own rule.
   // v34: the font-size keywords take the CSS Fonts 4 scale (small 8/9, x-large 3/2, xx-large 2, xxx-large 3, smaller
   //      1/1.2); a v33 cache stores small and smaller as 0.8, x-large as 1.4 and xx-large as 1.6.
   // v35: `white-space` is persisted, in bits 12-14 of the flow word (packFlow); a v34 cache never recorded it.
@@ -159,7 +159,8 @@ class CssParser {
   //      ended the sheet before it. Otherwise the rule records and the index are as v35 wrote them.
   // v37: a length is 16.16 fixed point (CssLength), the font-size multiplier and the line-height TextScale (u32);
   //      floats before. The payload's size is unchanged.
-  static constexpr uint8_t CSS_CACHE_VERSION = 37;
+  // v38: `text-transform` uses bits 16-18 of the flow word, which grows to three bytes; white-space keeps bits 12-14.
+  static constexpr uint8_t CSS_CACHE_VERSION = 38;
   // Bytes before the complex-rule table and the sorted offset index: version(1) + ruleCount(2) +
   // totalSelectorCandidates(4) + unsupportedSelectorSkips(4) + flags(1) + complexTableBytes(2).
   static constexpr uint32_t CSS_CACHE_HEADER_BYTES = 14;

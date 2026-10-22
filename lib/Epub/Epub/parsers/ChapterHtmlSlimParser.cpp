@@ -651,6 +651,14 @@ namespace {
 // (updateEffectiveInlineStyle) and the block channel (normalizeFontSizeForElement) so a
 // publisher's near-body size is treated the same whichever one it arrives on.
 constexpr int nearBodyDeadZonePct(const bool normalizationEnabled) { return normalizationEnabled ? 10 : 3; }
+
+// The UTF-8 length of a codepoint: how many bytes it takes in the word buffer.
+size_t utf8LengthOfCodepoint(const uint32_t cp) {
+  if (cp < 0x80) return 1;
+  if (cp < 0x800) return 2;
+  if (cp < 0x10000) return 3;
+  return 4;
+}
 }  // namespace
 
 // Update effective bold/italic/underline from the style stack. Blocks are on it too
@@ -665,6 +673,7 @@ void ChapterHtmlSlimParser::updateEffectiveInlineStyle() {
   effectiveSmallCaps = false;
   effectiveTextEmphasis_ = 0;
   effectiveTextCombine_ = 0;
+  effectiveTextTransform = CssTextTransform::None;
   effectiveInlineMarginLeft = 0;
   effectiveFontFamily_ = 0;
   // Inline font-size composes multiplicatively through the stack (em is relative to
@@ -708,6 +717,9 @@ void ChapterHtmlSlimParser::updateEffectiveInlineStyle() {
     }
     if (entry.hasTextCombine) {
       effectiveTextCombine_ = entry.textCombine;
+    }
+    if (entry.hasTextTransform) {
+      effectiveTextTransform = entry.textTransform;
     }
     if (entry.hasMarginLeft) {
       effectiveInlineMarginLeft = entry.marginLeftPx;
@@ -804,6 +816,7 @@ void ChapterHtmlSlimParser::applyCssEmphasisToEntry(StyleStackEntry& entry, cons
     entry.hasSmallCaps = true;
     entry.smallCaps = cssStyle.smallCaps;
   }
+  applyCssTextTransformToEntry(entry, cssStyle);
   applyCssTextEmphasisToEntry(entry, cssStyle);
   applyCssTextCombineToEntry(entry, cssStyle);
 }
@@ -820,6 +833,12 @@ void ChapterHtmlSlimParser::applyCssTextCombineToEntry(StyleStackEntry& entry, c
   entry.textCombine = static_cast<uint8_t>(cssStyle.textCombine);
 }
 
+void ChapterHtmlSlimParser::applyCssTextTransformToEntry(StyleStackEntry& entry, const CssStyle& cssStyle) {
+  if (!cssStyle.hasTextTransform()) return;
+  entry.hasTextTransform = true;
+  entry.textTransform = cssStyle.textTransform;
+}
+
 // A block's emphasis used to sit in one slot (currentCssStyle) that each nested block overwrote
 // and each block end cleared, so <div style="font-style:italic"><p>..</p>tail</div> came out
 // upright, and the slot sat under the stack, so an italic <section> beat its own <p
@@ -832,7 +851,7 @@ void ChapterHtmlSlimParser::pushBlockStyleEntry(const CssStyle& cssStyle) {
   // text-combine-upright only down a column: on a horizontal page it changes nothing, not even the stack.
   if (!applyCssFontFamilyToEntry(entry, cssStyle) && !cssStyle.hasFontWeight() && !cssStyle.hasFontStyle() &&
       !cssStyle.hasTextDecoration() && !cssStyle.hasSmallCaps() && !cssStyle.hasTextEmphasis() &&
-      !(vertical_ && cssStyle.hasTextCombine())) {
+      !(vertical_ && cssStyle.hasTextCombine()) && !cssStyle.hasTextTransform()) {
     return;
   }
   applyCssEmphasisToEntry(entry, cssStyle);
@@ -1325,6 +1344,72 @@ void ChapterHtmlSlimParser::closeRt() {
   if (rubyDepth_ >= 0 && rubyGroupStart_ == kNoRubyGroup && target) rubyGroupStart_ = target->size();
 }
 
+// The case the book asks the text to be DISPLAYED in (CSS text-transform), applied to the word
+// buffer before the layout measures it.
+//
+// It is applied to the word, not to the source text: the parser's visible-text offsets, the
+// dictionary and the search all read the source, and only the drawn characters change. Applying
+// it here (and not at draw time) is what makes the measured widths the widths of the glyphs that
+// are actually drawn.
+//
+// A mapping is applied only when the mapped codepoint has the same UTF-8 length, so the word's
+// bytes -- and the offsets derived from them -- stay as they were. A letter whose capital is
+// more than one letter (the German sharp s) is left as it is.
+void ChapterHtmlSlimParser::applyTextTransformToWordBuffer() {
+  if (effectiveTextTransform == CssTextTransform::None || partWordBufferIndex == 0) return;
+
+  const auto* const base = reinterpret_cast<const unsigned char*>(partWordBuffer);
+  const unsigned char* p = base;
+  const unsigned char* const end = base + partWordBufferIndex;
+  bool atWordStart = true;
+
+  while (p < end) {
+    const unsigned char* const start = p;
+    const uint32_t cp = utf8NextCodepoint(&p);
+    if (cp == 0) break;
+    const size_t originalBytes = static_cast<size_t>(p - start);
+
+    uint32_t mapped = cp;
+    switch (effectiveTextTransform) {
+      case CssTextTransform::Uppercase:
+        mapped = utf8UpperCodepoint(cp);
+        break;
+      case CssTextTransform::Lowercase:
+        mapped = utf8LowerCodepoint(cp);
+        break;
+      case CssTextTransform::Capitalize:
+        // The first letter of the word only; the rest of it keeps its own case.
+        mapped = atWordStart ? utf8UpperCodepoint(cp) : cp;
+        break;
+      case CssTextTransform::None:
+        break;
+    }
+    atWordStart = false;
+
+    if (mapped == cp || utf8LengthOfCodepoint(mapped) != originalBytes) continue;
+
+    // The mapped codepoint takes the same number of bytes, so it goes over the old ones.
+    char encoded[4];
+    size_t at = 0;
+    if (mapped < 0x80) {
+      encoded[at++] = static_cast<char>(mapped);
+    } else if (mapped < 0x800) {
+      encoded[at++] = static_cast<char>(0xC0 | (mapped >> 6));
+      encoded[at++] = static_cast<char>(0x80 | (mapped & 0x3F));
+    } else if (mapped < 0x10000) {
+      encoded[at++] = static_cast<char>(0xE0 | (mapped >> 12));
+      encoded[at++] = static_cast<char>(0x80 | ((mapped >> 6) & 0x3F));
+      encoded[at++] = static_cast<char>(0x80 | (mapped & 0x3F));
+    } else {
+      encoded[at++] = static_cast<char>(0xF0 | (mapped >> 18));
+      encoded[at++] = static_cast<char>(0x80 | ((mapped >> 12) & 0x3F));
+      encoded[at++] = static_cast<char>(0x80 | ((mapped >> 6) & 0x3F));
+      encoded[at++] = static_cast<char>(0x80 | (mapped & 0x3F));
+    }
+    memcpy(partWordBuffer + (start - base), encoded, at);
+  }
+}
+
 // flush the contents of partWordBuffer to currentTextBlock
 // The word ends at an inline tag: what follows is glued to it, as it is in the source. Whether a line may end at the
 // seam is ParsedText::addWord's to say.
@@ -1337,6 +1422,8 @@ bool ChapterHtmlSlimParser::flushPartWordGlued() {
 bool ChapterHtmlSlimParser::flushPartWordBuffer() {
   partWordCjkCodepoints_ = 0;  // the run being counted ends with this flush
   partWordLastWasCjk_ = false;
+  // The book's text-transform, before the layout measures the word.
+  applyTextTransformToWordBuffer();
   if (streamFailed) {
     partWordBufferIndex = 0;
     partWordControlsOnly_ = false;
@@ -4082,6 +4169,7 @@ void ChapterHtmlSlimParser::startElement(void* userData, const char* name, const
       applyCssTextEmphasisToEntry(entry, cssStyle);
       applyCssTextCombineToEntry(entry, cssStyle);
       applyCssFontSizeToEntry(entry, cssStyle);
+    applyCssTextTransformToEntry(entry, cssStyle);
       if (!self->pushOrStop(self->inlineStyleStack, entry, "the inline style stack")) return;
       self->updateEffectiveInlineStyle();
       self->openBidiEdge(cssStyle, /*inlineElement=*/true);
@@ -4513,6 +4601,7 @@ void ChapterHtmlSlimParser::startElement(void* userData, const char* name, const
     applyCssTextEmphasisToEntry(entry, cssStyle);
     applyCssTextCombineToEntry(entry, cssStyle);
     applyCssFontSizeToEntry(entry, cssStyle);
+  applyCssTextTransformToEntry(entry, cssStyle);
     if (!self->pushOrStop(self->inlineStyleStack, entry, "the inline style stack")) return;
     self->updateEffectiveInlineStyle();
   } else if (matches(name, BOLD_TAGS, NUM_BOLD_TAGS)) {
@@ -4544,6 +4633,7 @@ void ChapterHtmlSlimParser::startElement(void* userData, const char* name, const
     applyCssTextEmphasisToEntry(entry, cssStyle);
     applyCssTextCombineToEntry(entry, cssStyle);
     applyCssFontSizeToEntry(entry, cssStyle);
+  applyCssTextTransformToEntry(entry, cssStyle);
     if (!self->pushOrStop(self->inlineStyleStack, entry, "the inline style stack")) return;
     self->updateEffectiveInlineStyle();
   } else if (matches(name, ITALIC_TAGS, NUM_ITALIC_TAGS)) {
@@ -4575,6 +4665,7 @@ void ChapterHtmlSlimParser::startElement(void* userData, const char* name, const
     applyCssTextEmphasisToEntry(entry, cssStyle);
     applyCssTextCombineToEntry(entry, cssStyle);
     applyCssFontSizeToEntry(entry, cssStyle);
+  applyCssTextTransformToEntry(entry, cssStyle);
     if (!self->pushOrStop(self->inlineStyleStack, entry, "the inline style stack")) return;
     self->updateEffectiveInlineStyle();
   } else if (strcmp(name, "sup") == 0 || strcmp(name, "sub") == 0) {
@@ -4595,6 +4686,7 @@ void ChapterHtmlSlimParser::startElement(void* userData, const char* name, const
     applyCssTextEmphasisToEntry(entry, cssStyle);
     applyCssTextCombineToEntry(entry, cssStyle);
     applyCssFontSizeToEntry(entry, cssStyle);  // explicit CSS font-size overrides the 50% default
+  applyCssTextTransformToEntry(entry, cssStyle);
     if (!self->pushOrStop(self->inlineStyleStack, entry, "the inline style stack")) return;
     self->updateEffectiveInlineStyle();
   } else if (strcmp(name, "span") == 0 || !isHeaderOrBlock(name)) {

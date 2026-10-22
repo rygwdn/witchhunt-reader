@@ -101,6 +101,7 @@ constexpr size_t MAX_SELECTOR_LENGTH = 256;
 
 constexpr size_t CSS_LENGTH_FIELD_COUNT = 11;
 constexpr size_t CSS_LENGTH_BYTES = sizeof(int32_t) + sizeof(uint8_t);
+constexpr size_t CSS_FLOW_BYTES = 3;
 // Layout: 4 enum bytes + 11 lengths + display byte + definedBits uint16 + 3 vertAlign bytes (value, defined and
 //         percent flags, the length; v35) + cssFloat byte
 //         + smallCaps byte (bit 2 = text-emphasis defined, bits 3-6 = its mark; v31) + fontSizeMultiplier u32 +
@@ -109,15 +110,15 @@ constexpr size_t CSS_LENGTH_BYTES = sizeof(int32_t) + sizeof(uint8_t);
 //         + fontFamily hash (uint32; defined is bit 2 of the font-size flags byte; v28)
 //         + line-height in ems (u32; defined is bit 3 of the font-size flags byte; v30)
 //         Lengths are 16.16 (CssLength), the multiplier and the line-height TextScale (v37; floats before)
-//         + the flow word (uint16: writing-mode, direction, text-combine-upright, text-orientation,
-//           unicode-bidi; packFlow; v30; white-space, v35)
+//         + the three-byte flow value (writing-mode, direction, text-combine-upright, text-orientation,
+//           unicode-bidi, white-space and text-transform; packFlow; v38)
 //         + the initial-letter byte (CssStyle::initialLetter; v35)
 //         + the box (CssBox's three bytes: the borders, the background and the <hr> facts; v35)
 constexpr size_t CSS_FIXED_STYLE_BYTES =
     4 * sizeof(uint8_t) + (CSS_LENGTH_FIELD_COUNT * CSS_LENGTH_BYTES) + sizeof(uint8_t) + sizeof(uint16_t) +
     3 * sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint32_t) + sizeof(uint8_t) + sizeof(uint8_t) +
-    sizeof(uint8_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint16_t) + sizeof(uint8_t) + CssBox::kBytes;
-static_assert(CSS_FIXED_STYLE_BYTES == 88,
+    sizeof(uint8_t) + sizeof(uint32_t) + sizeof(uint32_t) + CSS_FLOW_BYTES + sizeof(uint8_t) + CssBox::kBytes;
+static_assert(CSS_FIXED_STYLE_BYTES == 89,
               "style payload layout changed — update read/writeCssStylePayload and bump CSS_CACHE_VERSION");
 // A rule record is selectorLen(2) selector order(2) payload; the order sits between selector and
 // payload so a reader that has matched the selector reads the rest in one go (v22).
@@ -1587,6 +1588,24 @@ void CssParser::parseDeclarationIntoStyle(const std::string_view decl, CssStyle&
       style.smallCaps = false;
       style.defined.smallCaps = 1;
     }
+  } else if (propNameBuf == "text-transform") {
+    // The case the text is DISPLAYED in. The source text keeps its own case; the layout gets the
+    // transformed characters, so a heading font that carries only one case still draws.
+    if (propValueBuf == "uppercase") {
+      style.textTransform = CssTextTransform::Uppercase;
+      style.defined.textTransform = 1;
+    } else if (propValueBuf == "lowercase") {
+      style.textTransform = CssTextTransform::Lowercase;
+      style.defined.textTransform = 1;
+    } else if (propValueBuf == "capitalize") {
+      style.textTransform = CssTextTransform::Capitalize;
+      style.defined.textTransform = 1;
+    } else if (propValueBuf == "none") {
+      // Explicit none: it cancels an uppercase set on an ancestor, so it is a DEFINED value.
+      style.textTransform = CssTextTransform::None;
+      style.defined.textTransform = 1;
+    }
+    // `inherit` stays unset: the element takes its parent's value.
   } else if (propNameBuf == "float") {
     const std::string_view val = propValueBuf;
     if (val == "left") {
@@ -2461,30 +2480,42 @@ void CssParser::logResolveStats(const char* context) const {
 }
 
 namespace {
-// The flow properties (CssStyle's writingMode, direction, textCombine, textOrientation, unicodeBidi) and whiteSpace,
-// packed the same way in the rule cache's payload and in the arena's records: bits 0-1, 2-3, 4-6, 7-8, 9-11 and 12-14,
-// each 0 when unset.
-uint16_t packFlow(const CssStyle& s) {
-  return static_cast<uint16_t>(
-      (static_cast<unsigned>(s.writingMode) & 3u) | ((static_cast<unsigned>(s.direction) & 3u) << 2) |
-      ((static_cast<unsigned>(s.textCombine) & 7u) << 4) | ((static_cast<unsigned>(s.textOrientation) & 3u) << 7) |
-      ((static_cast<unsigned>(s.unicodeBidi) & 7u) << 9) | ((static_cast<unsigned>(s.whiteSpace) & 7u) << 12));
+// The flow properties (CssStyle's writingMode, direction, textCombine, textOrientation, unicodeBidi) use bits 0-11,
+// whiteSpace uses bits 12-14, and textTransform uses bits 16-18 with a defined bit for explicit `none`. The same
+// three-byte layout is used in the rule cache payload and resident arena records.
+uint32_t packFlow(const CssStyle& s) {
+  return (static_cast<unsigned>(s.writingMode) & 3u) | ((static_cast<unsigned>(s.direction) & 3u) << 2) |
+         ((static_cast<unsigned>(s.textCombine) & 7u) << 4) | ((static_cast<unsigned>(s.textOrientation) & 3u) << 7) |
+         ((static_cast<unsigned>(s.unicodeBidi) & 7u) << 9) | ((static_cast<unsigned>(s.whiteSpace) & 7u) << 12) |
+         (s.defined.textTransform ? (1u << 16) | ((static_cast<unsigned>(s.textTransform) & 3u) << 17) : 0);
 }
 
-// The rule pool's vertical-align byte (compressStyle, extra bit 7): vertical-align's third bit, whether its length is
-// a percentage, and whether the length's byte follows. The flow word is full (packFlow, and bit 15 for initial-letter).
-// The rule cache's payload stores vertical-align in bytes of its own.
+void writePackedFlow(const uint32_t flow, uint8_t* const bytes) {
+  bytes[0] = static_cast<uint8_t>(flow);
+  bytes[1] = static_cast<uint8_t>(flow >> 8);
+  bytes[2] = static_cast<uint8_t>(flow >> 16);
+}
+
+uint32_t readPackedFlow(const uint8_t* const bytes) {
+  return bytes[0] | static_cast<uint32_t>(bytes[1]) << 8 | static_cast<uint32_t>(bytes[2]) << 16;
+}
+
+// The rule pool's vertical-align byte (compressStyle, extra bit 7): the third vertical-align bit, whether its length is
+// a percentage, and whether the length's byte follows. The flow value is three bytes; bit 15 marks initial-letter.
+constexpr uint32_t kInitialLetterFollows = 1u << 15;
 constexpr uint8_t kPoolVerticalAlignBit = 0x01;
 constexpr uint8_t kPoolVerticalAlignPercent = 0x02;
 constexpr uint8_t kPoolVerticalAlignShift = 0x04;
 
-void unpackFlow(const uint16_t flow, CssStyle& s) {
+void unpackFlow(const uint32_t flow, CssStyle& s) {
   s.writingMode = static_cast<CssWritingMode>(flow & 3u);
   s.direction = static_cast<CssDirection>((flow >> 2) & 3u);
   s.textCombine = static_cast<CssTextCombine>((flow >> 4) & 7u);
   s.textOrientation = static_cast<CssTextOrientation>((flow >> 7) & 3u);
   s.unicodeBidi = static_cast<CssUnicodeBidi>((flow >> 9) & 7u);
   s.whiteSpace = static_cast<CssWhiteSpace>((flow >> 12) & 7u);
+  s.defined.textTransform = (flow >> 16) & 1u;
+  s.textTransform = static_cast<CssTextTransform>((flow >> 17) & 3u);
 }
 }  // namespace
 
@@ -2640,13 +2671,14 @@ bool CssParser::decodeCssStylePayload(const uint8_t* const bytes, CssStyle& styl
   style.visibilityHidden = (visibilityFlags & 0x10) != 0;
   style.defined.visibilityHidden = (visibilityFlags & 0x20) != 0 ? 1 : 0;
   uint32_t lineHeightEm = 0;
-  uint16_t flow = 0;
+  uint8_t flowBytes[CSS_FLOW_BYTES];
   uint8_t box[CssBox::kBytes];
   if (!get(&style.fontFamily, sizeof(style.fontFamily)) || !get(&lineHeightEm, sizeof(lineHeightEm)) ||
-      !get(&flow, sizeof(flow)) || !get(&style.initialLetter, sizeof(style.initialLetter)) || !get(box, sizeof(box))) {
+      !get(flowBytes, sizeof(flowBytes)) || !get(&style.initialLetter, sizeof(style.initialLetter)) ||
+      !get(box, sizeof(box))) {
     return false;
   }
-  unpackFlow(flow, style);
+  unpackFlow(readPackedFlow(flowBytes), style);
   style.box.setBytes(box);
   if (lineHeightDefined) {
     style.lineHeightEm = TextScale::fromRaw(lineHeightEm);
@@ -2743,8 +2775,10 @@ size_t CssParser::encodeCssStylePayload(const CssStyle& style, uint8_t* const pa
   put(&style.fontFamily, sizeof(style.fontFamily));
   const uint32_t lineHeightEm = style.lineHeightEm.raw();
   put(&lineHeightEm, sizeof(lineHeightEm));
-  const uint16_t flow = packFlow(style);
-  put(&flow, sizeof(flow));
+  const uint32_t flow = packFlow(style);
+  uint8_t flowBytes[CSS_FLOW_BYTES];
+  writePackedFlow(flow, flowBytes);
+  put(flowBytes, sizeof(flowBytes));
   put8(style.initialLetter);
   put(style.box.bytes(), CssBox::kBytes);
   return at;
@@ -3120,15 +3154,15 @@ void CssBox::cascadeFrom(const CssBox& base, const uint32_t rank, uint32_t* cons
 
 // --- Sparse CssStyle compression for the resident pool ---
 // A style is serialized to a canonical, SPARSE record: only the fields the 'defined' mask
-// flags are written (a real rule sets a handful of the 34 properties). Because the encoding is
+// flags are written (a real rule sets a handful of the 46 CSS properties). Because the encoding is
 // canonical, two equivalent styles produce identical bytes, so dedup is a memcmp — and lookup
 // decompresses back to a full CssStyle. Values are copied with memcpy so the byte-packed
 // (unaligned) records are safe to read on the C3.
 
-// Worst case: 4 (mask) + 2 (packed enums) + 1 (extra values) + 2 (the flow word) + the initial-letter (1) + the box
+// Worst case: 4 (mask) + 2 (packed enums) + 1 (extra values) + 3 (flow bytes) + the initial-letter (1) + the box
 // (3) + the vertical-align byte and its length (2) + 11 lengths * 5 + 2 multipliers * 4 + the font-family hash (4)
-// + the text-emphasis mark (1) = 83 bytes.
-constexpr size_t kMaxCompressedStyle = 4 + 2 + 1 + 2 + 1 + CssBox::kBytes + 2 + 11 * 5 + 2 * 4 + 4 + 1;
+// + the text-emphasis mark (1) = 84 bytes.
+constexpr size_t kMaxCompressedStyle = 4 + 2 + 1 + CSS_FLOW_BYTES + 1 + CssBox::kBytes + 2 + 11 * 5 + 2 * 4 + 4 + 1;
 
 // Canonical "which properties are set" mask: the defined bits of the first 27 properties (0-26; the extra byte below
 // flags font-family, text-emphasis and the flow properties, which have no defined bit), then the three boolean
@@ -3158,19 +3192,20 @@ static size_t compressStyle(const CssStyle& s, uint8_t* out) {
   if (s.defined.display && (static_cast<unsigned>(s.display) & 2u)) mask |= 1u << 30;
   // Bit 31 announces a byte of values the uint16 below has no room for, written after it: an
   // explicit `inherit` of font-weight (bit 0) and of font-style (bit 1), a font-size relative to
-  // the body (bit 2), a font-family (bit 3: its hash follows the multipliers), a flow property or white-space (bit 4:
-  // the flow word, packFlow, follows this byte), a text-emphasis (bit 5: its mark byte follows the hash), and a box
-  // (bit 6: its three bytes follow the flow word and the initial-letter byte), and the vertical-align byte (bit 7: it
-  // and its length's byte follow the box). An initial-letter is bit 15 of the flow word, which packFlow leaves free:
-  // its byte follows the word.
+  // the body (bit 2), a font-family (bit 3: its hash follows the multipliers), a flow value (bit 4:
+  // the three-byte flow value follows this byte), a text-emphasis (bit 5: its mark byte follows the hash), and a box
+  // (bit 6: its three bytes follow the flow value and initial-letter byte), and the vertical-align byte (bit 7).
+  // In the flow value, white-space is bits 12-14, initial-letter uses bit 15 to announce its byte, and text-transform
+  // uses bits 16-18 (defined bit, then value).
   uint8_t extra = 0;
   if (s.defined.fontWeight && s.fontWeight == CssFontWeight::Inherit) extra |= 0x01;
   if (s.defined.fontStyle && s.fontStyle == CssFontStyle::Inherit) extra |= 0x02;
   if (s.defined.fontSizeMultiplier && s.fontSizeRootRelative) extra |= 0x04;
   if (s.defined.fontFamily) extra |= 0x08;
-  constexpr uint16_t kInitialLetterFollows = 0x8000;
-  const uint16_t flow = static_cast<uint16_t>(packFlow(s) | (s.hasInitialLetter() ? kInitialLetterFollows : 0));
-  // Bit 7 announces the vertical-align byte (kPoolVerticalAlign*): what the two bits of the uint16 below leave out.
+  const uint32_t flow = packFlow(s) | (s.hasInitialLetter() ? kInitialLetterFollows : 0);
+  uint8_t flowBytes[CSS_FLOW_BYTES];
+  writePackedFlow(flow, flowBytes);
+  // Bit 7 announces the vertical-align byte (kPoolVerticalAlign*): the third bit, percent flag and optional shift.
   uint8_t verticalAlignByte = 0;
   if (s.defined.verticalAlign) {
     if (static_cast<unsigned>(s.verticalAlign) & 4u) verticalAlignByte |= kPoolVerticalAlignBit;
@@ -3201,8 +3236,8 @@ static size_t compressStyle(const CssStyle& s, uint8_t* out) {
   p += 2;
   if (extra != 0) *p++ = extra;
   if (flow != 0) {
-    std::memcpy(p, &flow, 2);
-    p += 2;
+    std::memcpy(p, flowBytes, sizeof(flowBytes));
+    p += sizeof(flowBytes);
     if ((flow & kInitialLetterFollows) != 0) *p++ = s.initialLetter;
   }
   if (s.box.any()) {
@@ -3259,11 +3294,12 @@ static void decompressStyle(const uint8_t* in, CssStyle& out) {
   p += 2;
   const uint8_t extra = ((mask >> 31) & 1u) ? *p++ : 0;
   if ((extra & 0x10) != 0) {
-    uint16_t flow = 0;
-    std::memcpy(&flow, p, 2);
-    p += 2;
+    uint8_t flowBytes[CSS_FLOW_BYTES];
+    std::memcpy(flowBytes, p, sizeof(flowBytes));
+    p += sizeof(flowBytes);
+    const uint32_t flow = readPackedFlow(flowBytes);
     unpackFlow(flow, out);
-    if ((flow & 0x8000) != 0) out.initialLetter = *p++;  // compressStyle's kInitialLetterFollows
+    if ((flow & kInitialLetterFollows) != 0) out.initialLetter = *p++;  // compressStyle's kInitialLetterFollows
   }
   if ((extra & 0x40) != 0) {
     out.box.setBytes(p);

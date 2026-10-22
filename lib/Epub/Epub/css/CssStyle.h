@@ -267,6 +267,10 @@ class CssBox {
 
   uint8_t bytes_[kBytes] = {};
 };
+// The case the text is DISPLAYED in (CSS text-transform). The source text keeps its own case:
+// only the characters handed to the layout change, so a book's search and dictionary still see
+// the words as they were written.
+enum class CssTextTransform : uint8_t { None = 0, Uppercase = 1, Lowercase = 2, Capitalize = 3 };
 
 // Bitmask for tracking which properties have been explicitly set
 struct CssPropertyFlags {
@@ -302,6 +306,7 @@ struct CssPropertyFlags {
   uint32_t visibilityHidden : 1;
   uint32_t fontFamily : 1;
   uint32_t textEmphasis : 1;
+  uint32_t textTransform : 1;
 
   CssPropertyFlags()
       : textAlign(0),
@@ -332,14 +337,14 @@ struct CssPropertyFlags {
         opacityZero(0),
         visibilityHidden(0),
         fontFamily(0),
-        textEmphasis(0) {}
+        textEmphasis(0), textTransform(0) {}
 
   [[nodiscard]] bool anySet() const {
     return textAlign || fontStyle || fontWeight || textDecoration || textIndent || marginTop || marginBottom ||
            marginLeft || marginRight || paddingTop || paddingBottom || paddingLeft || paddingRight || imageHeight ||
            imageWidth || display || verticalAlign || listStyleNone || pageBreakBefore || pageBreakAfter || lineHeight ||
            fontSizeMultiplier || cssFloat || smallCaps || colorTransparent || opacityZero || visibilityHidden ||
-           fontFamily || textEmphasis;
+           fontFamily || textEmphasis || textTransform;
   }
 
   void clearAll() {
@@ -348,7 +353,7 @@ struct CssPropertyFlags {
     paddingTop = paddingBottom = paddingLeft = paddingRight = 0;
     imageHeight = imageWidth = display = verticalAlign = 0;
     listStyleNone = pageBreakBefore = pageBreakAfter = lineHeight = fontSizeMultiplier = cssFloat = 0;
-    smallCaps = colorTransparent = opacityZero = visibilityHidden = fontFamily = textEmphasis = 0;
+    smallCaps = colorTransparent = opacityZero = visibilityHidden = fontFamily = textEmphasis = textTransform = 0;
   }
 };
 
@@ -400,7 +405,10 @@ struct CssStyle {
   // the body's times the multiplier; false for em, % and smaller/larger, which scale the parent's.
   bool fontSizeRootRelative = false;
   CssFloat cssFloat = CssFloat::None;  // float: left/right — signals inline image context
-  bool smallCaps = false;              // font-variant: small-caps
+  // Beside smallCaps in its byte, so the struct does not grow (see the size check below it).
+  bool smallCaps : 1 = false;         // font-variant: small-caps
+  // text-transform: the case the text is displayed in. None leaves the text as it is.
+  CssTextTransform textTransform : 2 = CssTextTransform::None;
   // Text made invisible while still in the flow. A PDF-to-EPUB conversion emits every OCR word
   // as its own absolutely positioned div with `color: transparent` under a full-page scan; laid
   // out as ordinary text that became eleven pages of single words per scan (Deckhand).
@@ -441,8 +449,8 @@ struct CssStyle {
   int8_t verticalAlignShift = 0;
   bool verticalAlignPercent = false;
 
-  // Number of properties applyOver() merges: the size of its `ranks` array. The box's longhands are the last ones.
-  static constexpr int kFirstBoxProperty = 36;
+  // Number of properties applyOver() merges: text-transform, white-space, initial-letter, then box longhands.
+  static constexpr int kFirstBoxProperty = 37;
   static constexpr int kCascadeProperties = kFirstBoxProperty + CssBox::kCascadeLonghands;
 
   // Apply properties from another style, only overwriting if the other style
@@ -588,8 +596,12 @@ struct CssStyle {
       textEmphasis = base.textEmphasis;
       defined.textEmphasis = 1;
     }
-    if (base.hasWhiteSpace() && take(hasWhiteSpace(), 34)) whiteSpace = base.whiteSpace;
-    if (base.hasInitialLetter() && take(hasInitialLetter(), 35)) initialLetter = base.initialLetter;
+    if (base.defined.textTransform && take(defined.textTransform, 34)) {
+      textTransform = base.textTransform;
+      defined.textTransform = 1;
+    }
+    if (base.hasWhiteSpace() && take(hasWhiteSpace(), 35)) whiteSpace = base.whiteSpace;
+    if (base.hasInitialLetter() && take(hasInitialLetter(), 36)) initialLetter = base.initialLetter;
     if (base.box.any()) box.cascadeFrom(base.box, rank, ranks ? ranks + kFirstBoxProperty : nullptr);
   }
 
@@ -619,6 +631,8 @@ struct CssStyle {
   [[nodiscard]] bool hasCssFloat() const { return defined.cssFloat; }
   [[nodiscard]] bool hasSmallCaps() const { return defined.smallCaps; }
   [[nodiscard]] bool hasTextEmphasis() const { return defined.textEmphasis; }
+  // An explicit `text-transform: none` counts as set: it cancels an inherited uppercase.
+  [[nodiscard]] bool hasTextTransform() const { return defined.textTransform; }
   [[nodiscard]] bool hasColorTransparent() const { return defined.colorTransparent; }
   [[nodiscard]] bool hasOpacityZero() const { return defined.opacityZero; }
   [[nodiscard]] bool hasVisibilityHidden() const { return defined.visibilityHidden; }
@@ -742,6 +756,7 @@ struct CssStyle {
     fontSizeRootRelative = false;
     cssFloat = CssFloat::None;
     smallCaps = false;
+    textTransform = CssTextTransform::None;
     colorTransparent = false;
     opacityZero = false;
     visibilityHidden = false;
