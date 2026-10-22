@@ -140,6 +140,10 @@ class SdCardFontSystem {
   /// An Idle step of the loaded set's glyph store would do work: room to make, or its use counts to take. Only under
   /// RenderLock.
   bool ttfNeedsIdleRoom() const { return manager_.ttfNeedsIdleRoom(); }
+  /// The set of the book's own families, drawn from the store in RAM; nullptr when there is none.
+  TtfFontSet* ttfRamSet() const { return manager_.ttfRamSet(); }
+  /// How many of the loaded families are the reader's own: the rest are the book's, in the store in RAM.
+  uint8_t ttfGlobalCount() const { return manager_.ttfGlobalCount(); }
   uint8_t ttfFamilyCount() const { return manager_.ttfFamilyCount(); }
   const std::string& ttfFamilyName(const uint8_t family) const { return manager_.ttfFamilyName(family); }
   uint32_t releaseTtfMissMemory() { return manager_.releaseTtfMissMemory(); }

@@ -21,6 +21,7 @@ add_executable(TtfFontTest
   ${REPO_ROOT}/freeink-sdk/libs/font/FreeInkFont/src/KernTable.cpp
   ${REPO_ROOT}/lib/EpdFont/ttf/FlashGlyphStore.cpp
   ${REPO_ROOT}/lib/EpdFont/ttf/GlyphStoreFormat.cpp
+  ${REPO_ROOT}/lib/EpdFont/ttf/RamFlash.cpp
   ${REPO_ROOT}/lib/EpdFont/ttf/FontBytes.cpp
   ${REPO_ROOT}/lib/EpdFont/ttf/TtfCff.cpp
   ${REPO_ROOT}/lib/EpdFont/ttf/TtfCffBlock.cpp
