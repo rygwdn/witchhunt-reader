@@ -1135,9 +1135,9 @@ void ensureSdFontLoadedForPath(const char* path, const bool waitForBookFonts) {
     ensureSdFontLoaded();
     return;
   }
-  // Writing a not-yet-cached SD font into the flash partition stalls the open for a
-  // moment; advertise it. Callers (ReaderActivity::onEnter and the reader) already hold a
-  // RenderLock, so the lambda must not take one. Fires only on a genuine first load.
+  // Advertise a cold font-store install or wipe, whether its destination is flash or PSRAM.
+  // Reusing the flash store or restoring the book's SD snapshot does not invoke this callback.
+  // Callers already hold RenderLock; the lambda must not take another one.
   const auto onColdFontLoad = [] { GUI.drawPopup(renderer, tr(STR_LOADING_FONT)); };
 
   const std::string_view filePath(path);

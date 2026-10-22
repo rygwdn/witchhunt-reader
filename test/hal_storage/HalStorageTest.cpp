@@ -11,13 +11,16 @@
 #include <SDCardManager.h>
 #include <SdFat.h>
 #include <gtest/gtest.h>
+#include <RamFontCache.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <cstring>
 #include <new>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 // --- What HalStorage.cpp links against ---------------------------------------------------------
 
@@ -506,6 +509,101 @@ TEST_F(CacheCipherStorageTest, ARemovedMarkerIsForgotten) {
   EXPECT_FALSE(Storage.cacheFolderEnciphered(kFolder));
   write("/.crosspoint/epub_7/book.bin", kText);
   EXPECT_EQ(contents("/.crosspoint/epub_7/book.bin"), kText);
+}
+
+TEST_F(HalStorageTest, BookFontSnapshotSurvivesStoreDestructionAndCleanCloseDoesNotWrite) {
+  constexpr uint32_t capacity = 2 * 1024 * 1024;
+  const char* path = "/.crosspoint/book/font-store.bin";
+  ramfontcache::Key key;
+  key.scope[0] = 'A';
+  {
+    std::vector<uint8_t> bytes(capacity, 0xFF);
+    RamFlash flash(bytes.data(), capacity);
+    const uint8_t value = 0xF0;
+    ASSERT_TRUE(flash.program(65536, &value, 1));
+    ASSERT_TRUE(ramfontcache::saveFile(flash, key, path));
+    EXPECT_FALSE(flash.dirty());
+  }
+  const std::string saved = contents(path);
+  std::vector<uint8_t> bytes(capacity, 0xFF);
+  RamFlash flash(bytes.data(), capacity);
+  ASSERT_TRUE(ramfontcache::restoreFile(flash, key, path));
+  EXPECT_EQ(0xF0, bytes[65536]);
+  EXPECT_EQ(0xFF, bytes[65537]);
+  // No writable handle can be allocated: a clean close must not need one.
+  refuseNothrowNew = true;
+  EXPECT_TRUE(ramfontcache::saveFile(flash, key, path));
+  refuseNothrowNew = false;
+  EXPECT_EQ(saved, contents(path));
+}
+
+TEST_F(HalStorageTest, FailedSnapshotSaveKeepsTheLastUsableFile) {
+  const char* path = "/.crosspoint/book/font-store.bin";
+  std::vector<uint8_t> bytes(65536, 0xFF);
+  RamFlash flash(bytes.data(), static_cast<uint32_t>(bytes.size()));
+  ramfontcache::Key key;
+  const uint8_t first = 0xF0;
+  ASSERT_TRUE(flash.program(0, &first, 1));
+  ASSERT_TRUE(ramfontcache::saveFile(flash, key, path));
+  const uint8_t second = 0xC0;
+  ASSERT_TRUE(flash.program(0, &second, 1));
+  refuseNothrowNew = true;
+  EXPECT_FALSE(ramfontcache::saveFile(flash, key, path));
+  refuseNothrowNew = false;
+  EXPECT_TRUE(flash.dirty());
+  ASSERT_TRUE(ramfontcache::restoreFile(flash, key, path));
+  EXPECT_EQ(first, bytes[0]);
+}
+
+TEST_F(HalStorageTest, InterruptedFontSnapshotPublishRecoversBackupAndIgnoresPartialTemp) {
+  const char* path = "/.crosspoint/book/font-store.bin";
+  const char* backup = "/.crosspoint/book/font-store.bin.bak";
+  std::vector<uint8_t> bytes(65536, 0xFF);
+  RamFlash flash(bytes.data(), static_cast<uint32_t>(bytes.size()));
+  ramfontcache::Key key;
+  const uint8_t value = 0x12;
+  ASSERT_TRUE(flash.program(4096, &value, 1));
+  ASSERT_TRUE(ramfontcache::saveFile(flash, key, path));
+  ASSERT_TRUE(Storage.rename(path, backup));
+  put("/.crosspoint/book/font-store.bin.tmp", "incomplete staging file");
+  std::fill(bytes.begin(), bytes.end(), 0);
+  ASSERT_TRUE(ramfontcache::restoreFile(flash, key, path));
+  EXPECT_EQ(value, bytes[4096]);
+  EXPECT_EQ(0xFF, bytes[0]);
+  EXPECT_TRUE(Storage.exists(path));
+  EXPECT_FALSE(Storage.exists(backup));
+}
+
+TEST_F(HalStorageTest, TornPublishedFontSnapshotFallsBackToBackup) {
+  const char* path = "/.crosspoint/book/font-store.bin";
+  const char* backup = "/.crosspoint/book/font-store.bin.bak";
+  std::vector<uint8_t> bytes(65536, 0xFF);
+  RamFlash flash(bytes.data(), static_cast<uint32_t>(bytes.size()));
+  ramfontcache::Key key;
+  const uint8_t value = 0x34;
+  ASSERT_TRUE(flash.program(0, &value, 1));
+  ASSERT_TRUE(ramfontcache::saveFile(flash, key, path));
+  ASSERT_TRUE(Storage.rename(path, backup));
+  put(path, "torn published header");
+  ASSERT_TRUE(ramfontcache::restoreFile(flash, key, path));
+  EXPECT_EQ(value, bytes[0]);
+  EXPECT_FALSE(Storage.exists(backup));
+  ASSERT_TRUE(ramfontcache::restoreFile(flash, key, path));
+  EXPECT_EQ(value, bytes[0]);
+}
+
+TEST_F(HalStorageTest, StaleBookFontSnapshotCannotLeaveAnotherBooksDataInRam) {
+  const char* path = "/.crosspoint/book/font-store.bin";
+  std::vector<uint8_t> bytes(65536, 0xFF);
+  RamFlash flash(bytes.data(), static_cast<uint32_t>(bytes.size()));
+  ramfontcache::Key key;
+  const uint8_t value = 0x56;
+  ASSERT_TRUE(flash.program(0, &value, 1));
+  ASSERT_TRUE(ramfontcache::saveFile(flash, key, path));
+  key.scope[0] = 1;
+  EXPECT_FALSE(ramfontcache::restoreFile(flash, key, path));
+  EXPECT_TRUE(std::all_of(bytes.begin(), bytes.end(), [](uint8_t b) { return b == 0xFF; }));
+  EXPECT_FALSE(flash.dirty());
 }
 
 }  // namespace

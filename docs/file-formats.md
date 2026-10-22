@@ -35,6 +35,7 @@ truncates the file in place.
 | `hyphenation/hyph-<code>.cphyph` | Font Manager | `hyphpack::kVersion` (1) | One language's hyphenation pack, magic `CPHY`: [below](#hyphenation-packs-cphy-and-the-store-whhs). The same file in CrossInk's `/.crossink/hyphenation/` is read when this folder lacks it |
 | `lang/<code>.cplang` | Font Manager, web font page, copied by hand, or the conversion of a 2.40 or 2.41RC slot | `langpack::FORMAT_VERSION` (1) | One UI language's strings, magic `CPLG`, `<code>` the language's code in lower case (`de`). Strings by the FNV-1a of their key's name, so one file serves every firmware from 2.41 on. See [i18n.md](i18n.md#how-the-strings-reach-the-screen) |
 | `fontprev/*.fpv` | `FontPreviewCache::store` | `FORMAT_VERSION` (2) | Rendered font previews, magic `CPFP` |
+| `font-stores/ram-font-<key>.bin` | `SdCardFontManager` | Snapshot 1 | PSRAM font-store snapshots for external per-book font overrides; [below](#ram-font-keybin) |
 | `opds_<hash>_disc.json` | `saveOpdsDiscovery` | `"v"` (`OPDS_DISCOVERY_VERSION`, 2) | An OPDS server's navigation entries and search template; `<hash>` is FNV-1a of the server's URL. Version 2: a template from an OpenSearch description is its Atom one |
 | `epub_<hash>/`, `xtc_<hash>/`, `txt_<hash>/` | | | One per book: next table |
 
@@ -53,6 +54,7 @@ the card stays as it was. `state.json` is streamed to its file and checked again
 **Keep** leaves the reading state, `progress.bin`, `linkstack.bin`, `bookmarks.bin`,
 `koreader_syncmethod.txt` and `overrides.bin` (`BookCache::isReadingState`), and removes the rest; **Reset** removes the
 directory whole.
+The clear operation also removes `font-stores/`.
 
 A protected book's directory (Adobe or LCP, `lib/BookProtection/`) is enciphered: [below](#enciphered-cache-folders-cipherbin).
 Every file in it has the format given here, behind a 512-byte header, and enciphered on the card.
@@ -81,7 +83,8 @@ Every file in it has the format given here, behind a 512-byte header, and enciph
 | `cover.img` | EPUB | none | The cover image's bytes, extracted once (or copied from a cover sidecar) |
 | `linkstack.bin` | EPUB | `EpubLinkBackStack::kVersion` (1) | The link Back stack: [below](#linkstackbin) |
 | `fonts.bin`, `fonts/<style>.ttf`, `fonts/accent<n>/<style>.ttf` | EPUB | `BookFonts::kVersion` (7) | The book's embedded body and accent fonts (Publisher Fonts): [below](#fontsbin) |
-| `bodysize.bin` | EPUB | `BodySize::kVersion` (1) | The size of the book's running text, for Normalize Font Size (`lib/Epub/Epub/BodySize.h`): `u8` version, `u8` body size in percent of the reader's size (0: an older firmware's measurement failed), `u8` its failed attempts. Written by the first chapter build with 8,000 characters of running text (`BodySize::kDecideChars`) while the book has none, removed when the CSS is compiled again |
+| `bodysize.bin` | EPUB | `BodySize::kVersion` (1) | The size of the book's running text, for Normalize Font Size (`lib/Epub/Epub/BodySize.h`): `u8` version, `u8` body size in percent of the reader's size (0: the last measurement failed), `u8` failed attempts. Measured after the CSS is compiled, removed when it is compiled again |
+| `ram-font-<key>.bin` | EPUB | Snapshot 1 | The book-specific PSRAM font store, including generated glyphs and kerning: [below](#ram-font-keybin) |
 | `kosync_push.bin` | EPUB | `LastPush::kVersion` (1) | Our last KOReader push: [below](#kosync_pushbin) |
 | `koreader_docid.txt`, `koreader_syncmethod.txt` | EPUB | none | The KOReader document id, after the file size and fingerprint it was computed for, and the match method learned for the book |
 | `index.bin` | TXT, Markdown | `CACHE_VERSION`: TXT 2 (magic `TXTI`), Markdown 11 (`MKDI`) | Page offsets under the current layout. `SleepActivity` checks the TXT magic and version too |
@@ -486,6 +489,51 @@ u32 accents[3]          the accent families' identities (BookFonts::kMaxAccents)
 ```
 
 The body family's files sit in `fonts/`, accent family n's in `fonts/accent<n>/` (`accent0` to `accent2`), one per style whose text warrants a face (`BookFonts::keptStyles`; the engine draws the other styles from these), named `<style>.ttf` (0 regular, 1 bold, 2 italic, 3 bold italic): plain TrueType or CFF (`OTTO`) files under the same `.ttf` names, any IDPF or Adobe font obfuscation undone; font discovery reads the content, not the name. An accent family whose faces are refused (WOFF, WOFF2, a collection, encrypted) gives its place to the next. The reader loads each directory as it loads a `.ttf` family directory on the card. A file of another version, or none, means the book has not been examined; `prepare` then removes the whole `fonts/` directory first.
+
+## `ram-font-<key>.bin`
+
+On PSRAM boards, `SdCardFontManager` keeps book-specific TrueType families out of the internal-flash
+store. The active store occupies 2 MiB of PSRAM; `RamFontCache` and `RamFontCacheFile` persist its
+occupied sectors on SD when the set closes or is suspended. An unchanged restored store is not
+rewritten. The global reader family stays in its existing flash store; non-PSRAM boards are unchanged.
+
+Publisher-font snapshots live in the book's `/.crosspoint/epub_<hash>/` directory. External per-book
+font overrides use `/.crosspoint/font-stores/`. `<key>` is 64 hex digits: the ordered RAM-family set's
+16-byte identity followed by a 16-byte hash of its full source paths, family order and styles.
+The identity includes the source file stamps and render version. Source-path scoping prevents
+identical basenames, lengths and FAT timestamps in different books from sharing a snapshot.
+
+All integers are little-endian. Snapshot version 1:
+
+| Offset | Bytes | Contents |
+|---|---|---|
+| 0 | 8 | Magic `CPRAMF01` |
+| 8 | 4 | Snapshot version, 1 |
+| 12 | 4 | Uncompressed store capacity (at most 2 MiB) |
+| 16 | 4 | Sector size, 4096 |
+| 20 | 4 | Occupied-sector count |
+| 24 | 4 | `glyphstore::kFormatVersion` |
+| 28 | 4 | `RamFlash::kMapPages` (planner geometry) |
+| 32 | 16 | Ordered font-set identity |
+| 48 | 16 | Source-path scope |
+| 64 | count × 4100 | Records: `u32 storeOffset`, then 4096 bytes of that sector |
+| end − 4 | 4 | FNV-1a checksum of the header and every record |
+
+Sector offsets must be strictly increasing, aligned, and within the declared capacity. Omitted
+sectors restore as erased (`0xFF`). Exact file length, compatibility fields, identity, scope and
+checksum are checked; a failed restore leaves a blank store for the normal cold-install path.
+The bytes are the existing glyph-store representation, including font blocks, face/index tables,
+glyph bitmaps and cached kerning—not C++ objects or live pointers.
+
+Saves stream to `.tmp`, flush, close and validate it, then use the HAL staged-file replacement
+with `.bak`. Recovery prefers a validated live file, otherwise a validated backup. A failed save
+does not make a partial snapshot usable; a cache that cannot be read is rebuilt from its font sources.
+
+A cache hit still reads SD and opens the font faces, but skips the install and its “Loading font”
+popup. A cold install or pending store wipe can still show the popup. The section cache is layout,
+not a complete page image: its fonts must be available before drawing, or accent words can disappear.
+Verification: open A → B → A with publisher fonts, look for `RAMFONT` save/restore logs, and inspect
+`CMD:TTF`'s `ram_` store counters. No device latency reduction is implied by the format alone.
 
 ## `kosync_push.bin`
 

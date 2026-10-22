@@ -192,6 +192,53 @@ std::unique_ptr<TtfFontSet> loadSet(NorFlash& flash, const ttf::FileSource (*sou
   return set;
 }
 
+ramfontcache::Key ramCacheKey(const SdCardFontFamilyInfo* const* families,
+                             const uint8_t (*identities)[glyphstore::kIdentityBytes], const uint8_t count) {
+  ramfontcache::Key key;
+  ttf::setIdentity(identities, count, key.identity);
+  // Existing family identities use basenames, sizes and FAT timestamps. Full paths also distinguish two
+  // books embedding different fonts with identical names/stamps, including SD-mode outline sources.
+  for (uint8_t lane = 0; lane < 4; ++lane) {
+    uint32_t hash = 2166136261u ^ (static_cast<uint32_t>(lane) * 0x9E3779B9u);
+    hash = glyphstore::fnv1a(&count, sizeof count, hash);
+    for (uint8_t f = 0; f < count; ++f) {
+      hash = glyphstore::fnv1a(&f, sizeof f, hash);
+      for (const auto& file : families[f]->files) {
+        hash = glyphstore::fnv1a(&file.style, sizeof file.style, hash);
+        hash = glyphstore::fnv1a(file.path.c_str(), file.path.size() + 1, hash);
+      }
+    }
+    for (uint8_t b = 0; b < 4; ++b) key.scope[4 * lane + b] = static_cast<uint8_t>(hash >> (8 * b));
+  }
+  return key;
+}
+
+std::string ramCachePath(const SdCardFontFamilyInfo& family, const ramfontcache::Key& key) {
+  std::string directory = "/.crosspoint/font-stores";
+  // Publisher font sources already live below their book's cache root. Keep its snapshot there too, so
+  // clearing that book's cache removes both. External per-book font overrides use the shared cache folder.
+  if (!family.files.empty()) {
+    const std::string& source = family.files.front().path;
+    constexpr char prefix[] = "/.crosspoint/";
+    if (source.compare(0, sizeof prefix - 1, prefix) == 0) {
+      const size_t slash = source.find('/', sizeof prefix - 1);
+      if (slash != std::string::npos) directory.assign(source, 0, slash);
+    }
+  }
+  constexpr char hex[] = "0123456789abcdef";
+  char name[65];
+  for (uint8_t i = 0; i < 32; ++i) {
+    const uint8_t value = i < 16 ? key.identity[i] : key.scope[i - 16];
+    name[2 * i] = hex[value >> 4];
+    name[2 * i + 1] = hex[value & 15];
+  }
+  name[64] = '\0';
+  directory += "/ram-font-";
+  directory += name;
+  directory += ".bin";
+  return directory;
+}
+
 // Which families a load was asked for, in their order.
 uint32_t askedKey(const SdCardFontFamilyInfo* const* families, const uint8_t count) {
   uint32_t key = glyphstore::fnv1a(&count, 1);
@@ -241,6 +288,7 @@ bool SdCardFontManager::loadTtfIn(const SdCardFontFamilyInfo* const* families, c
                                   const std::function<void()>& onColdLoad, const TtfChoice choice,
                                   const uint8_t global, bool& forNow) {
   forNow = false;
+  ttfRamCachePath_.clear();
   // The partition has one owner (spec 4.1): a .cpfont mapping goes before the glyph store opens.
   if (global > 0 && FlashFontPartition::isMapped()) FlashFontPartition::unmap();
 
@@ -293,11 +341,22 @@ bool SdCardFontManager::loadTtfIn(const SdCardFontFamilyInfo* const* families, c
     set = partition > 0
               ? loadSet(*flash, opened->sources, opened->identities, partition, onColdLoad, install, &partitionForNow)
               : nullptr;
-    ramSet = inRam > 0
-                 ? loadSet(*ttfRam_.device(), opened->sources + partition, opened->identities + partition, inRam,
-                           onColdLoad, TtfFontSet::Install::IfNeeded, &ramForNow)
-                 : nullptr;
+    ramfontcache::Key cacheKey;
+    std::string cachePath;
+    if (inRam > 0) {
+      cacheKey = ramCacheKey(families + partition, opened->identities + partition, inRam);
+      cachePath = ramCachePath(*families[partition], cacheKey);
+      ramfontcache::restoreFile(*ttfRam_.device(), cacheKey, cachePath.c_str());
+      ramSet = loadSet(*ttfRam_.device(), opened->sources + partition, opened->identities + partition, inRam,
+                       onColdLoad, TtfFontSet::Install::IfNeeded, &ramForNow);
+    } else {
+      ramSet.reset();
+    }
     forNow = partitionForNow || ramForNow;
+    if (ramSet) {
+      ttfRamCacheKey_ = cacheKey;
+      ttfRamCachePath_ = std::move(cachePath);
+    }
     partitionOk = partition == 0 || set != nullptr;
     ramOk = inRam == 0 || ramSet != nullptr;
     if ((partitionOk && ramOk) || forNow || !partitionOk || loaded <= 1 || choice == TtfChoice::ExactlyThese) break;
@@ -550,6 +609,11 @@ void SdCardFontManager::closeTtfSet(GfxRenderer& renderer) {
   for (uint8_t f = 0; f < ttfCount_; ++f) renderer.removeFont(ttfFamilies_[f].fontId);
   ttfSet_.reset();  // closes the store before its flash goes, and stops reading before its files close
   ttfRamSet_.reset();
+  if (ttfRam_.valid() && !ttfRamCachePath_.empty() &&
+      !ramfontcache::saveFile(*ttfRam_.device(), ttfRamCacheKey_, ttfRamCachePath_.c_str())) {
+    LOG_INF("SDMGR", "Book font snapshot not saved; the next open can rebuild it");
+  }
+  ttfRamCachePath_.clear();
   ttfRam_.end();  // and the book's store before its buffer goes
   ttfSources_.reset();
   ttfFlash_.reset();

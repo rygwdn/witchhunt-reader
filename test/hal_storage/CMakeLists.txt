@@ -4,6 +4,9 @@
 add_executable(HalStorageTest
   HalStorageTest.cpp
   ${REPO_ROOT}/lib/hal/HalStorage.cpp
+  ${REPO_ROOT}/lib/EpdFont/ttf/RamFontCache.cpp
+  ${REPO_ROOT}/lib/EpdFont/ttf/RamFontCacheFile.cpp
+  ${REPO_ROOT}/lib/EpdFont/ttf/RamFlash.cpp
 )
 set_source_files_properties(${REPO_ROOT}/lib/hal/HalStorage.cpp PROPERTIES COMPILE_OPTIONS "-fno-exceptions")
 
@@ -13,6 +16,8 @@ target_include_directories(HalStorageTest BEFORE PRIVATE
 target_include_directories(HalStorageTest PRIVATE
   ${REPO_ROOT}/lib/hal
   ${REPO_ROOT}/lib/Logging
+  ${REPO_ROOT}/lib/EpdFont/ttf
+  ${REPO_ROOT}/lib/Memory
   ${REPO_ROOT}/test/shims
 )
 

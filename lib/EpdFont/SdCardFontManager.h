@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ttf/RamFontStore.h>
+#include <ttf/RamFontCache.h>
 
 #include <cstdint>
 #include <functional>
@@ -64,8 +65,9 @@ class SdCardFontManager {
   // or the book's body family, and a book's accent families beside it (BookFonts::kMaxAccents).
   static constexpr uint8_t kMaxTtfFamilies = 4;
   // Loads TTF families together, each with its body face at targetPtSize and a window of native sizes;
-  // onColdLoad fires before the set is installed. When they cannot be drawn together (the set does not fit the
-  // font area or the store's style blocks, a family other than the first cannot be read), families are left out
+  // onColdLoad fires before a cold install, not when an SD snapshot restores the RAM set. When they cannot
+  // be drawn together (the set does not fit the font area or the store's style blocks, a family other than
+  // the first cannot be read), families are left out
   // from the end, the least used accent first, until the rest can; never the first. False when even the first
   // cannot.
   //
@@ -223,6 +225,8 @@ class SdCardFontManager {
   // destroyed first, so the device is closed before the buffer it reads goes.
   RamFontStore ttfRam_;
   std::unique_ptr<TtfFontSet> ttfRamSet_;
+  ramfontcache::Key ttfRamCacheKey_;
+  std::string ttfRamCachePath_;
   TtfFamily ttfFamilies_[kMaxTtfFamilies];  // the set's families, in its order
   uint8_t ttfCount_ = 0;
   uint8_t ttfGlobalCount_ = 0;  // how many of them are the reader's own; the rest are the book's

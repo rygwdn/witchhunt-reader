@@ -3,6 +3,7 @@
 add_executable(TtfFontTest
   TtfFamilyTest.cpp
   TtfFontTest.cpp
+  TtfRamCacheTest.cpp
   TtfRegistryTest.cpp
   RegistryOnDemandTest.cpp
   TtfOpenTypeTest.cpp
@@ -22,6 +23,7 @@ add_executable(TtfFontTest
   ${REPO_ROOT}/lib/EpdFont/ttf/FlashGlyphStore.cpp
   ${REPO_ROOT}/lib/EpdFont/ttf/GlyphStoreFormat.cpp
   ${REPO_ROOT}/lib/EpdFont/ttf/RamFlash.cpp
+  ${REPO_ROOT}/lib/EpdFont/ttf/RamFontCache.cpp
   ${REPO_ROOT}/lib/EpdFont/ttf/FontBytes.cpp
   ${REPO_ROOT}/lib/EpdFont/ttf/TtfCff.cpp
   ${REPO_ROOT}/lib/EpdFont/ttf/TtfCffBlock.cpp

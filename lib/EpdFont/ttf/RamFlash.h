@@ -43,6 +43,9 @@ class RamFlash final : public NorFlash {
   /// Erases run: a RAM store wears nothing, but the store's own log counts them.
   uint32_t eraseCalls() const { return eraseCalls_; }
 
+  bool dirty() const { return dirty_; }
+  void markClean() { dirty_ = false; }
+
  private:
   bool inRange(const uint32_t offset, const uint32_t len) const { return offset <= bytes_ && len <= bytes_ - offset; }
 
@@ -51,4 +54,5 @@ class RamFlash final : public NorFlash {
   uint32_t freePages_;
   uint32_t violations_ = 0;
   uint32_t eraseCalls_ = 0;
+  bool dirty_ = false;
 };

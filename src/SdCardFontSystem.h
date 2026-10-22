@@ -85,8 +85,8 @@ class SdCardFontSystem {
 
   /// Ensure the correct SD font family is loaded for an explicit family + size.
   /// Used when the reader type determines which settings field to consult.
-  /// onColdLoad (if set) fires only when the font has to be written to the flash
-  /// partition (genuine first load) — callers use it to show a "loading font" popup.
+  /// onColdLoad (if set) fires before a font-store install or wipe (flash or PSRAM), not a
+  /// reusable flash/SD-cache hit. Callers use it to show a "loading font" popup.
   void ensureLoaded(GfxRenderer& renderer, const char* familyName, uint8_t pointSize,
                     const std::function<void()>& onColdLoad = {}, FlashCachePolicy policy = FlashCachePolicy::ReadWrite,
                     BuildArena* arena = nullptr) {

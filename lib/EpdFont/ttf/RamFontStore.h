@@ -1,19 +1,17 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 
 #include "RamFlash.h"
 
-#if defined(BOARD_HAS_PSRAM) && BOARD_HAS_PSRAM
-#include <HeapPools.h>
-#endif
 
 /// The store for a book's own families: a buffer in RAM and the glyph store's device over it.
 ///
 /// The buffer is in PSRAM on a board that has it, and the store is not made at all where there is none: a book's
 /// families then go in the font partition, as they always did. The buffer is big, cold and rebuildable, and it is
-/// freed with the store: none of it survives the book.
+/// freed with the store. SdCardFontManager restores/saves its generated data through an SD snapshot.
 class RamFontStore {
  public:
   RamFontStore() = default;
@@ -45,7 +43,10 @@ class RamFontStore {
  private:
   std::unique_ptr<RamFlash> device_;
 #if defined(BOARD_HAS_PSRAM) && BOARD_HAS_PSRAM
-  PsramBytes buffer_;  ///< the raw external block; the device reads it in place
+  struct FreeBytes {
+    void operator()(uint8_t* bytes) const { std::free(bytes); }
+  };
+  std::unique_ptr<uint8_t, FreeBytes> buffer_;  ///< explicit external allocation; no global allocator policy change
 #endif
   uint32_t bytes_ = 0;
 };

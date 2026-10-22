@@ -133,7 +133,7 @@ void ClearCacheActivity::clearCache(const BookCache::Keep keep) {
     String itemName(name);
 
     const bool bookCache = itemName.startsWith("epub_") || itemName.startsWith("xtc_") || itemName.startsWith("txt_");
-    if (file.isDirectory() && (bookCache || itemName == "fontprev")) {
+    if (file.isDirectory() && (bookCache || itemName == "fontprev" || itemName == "font-stores")) {
       String fullPath = "/.crosspoint/" + itemName;
       LOG_DBG("CLEAR_CACHE", "Removing cache: %s", fullPath.c_str());
 

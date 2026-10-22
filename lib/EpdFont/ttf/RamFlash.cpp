@@ -14,6 +14,7 @@ bool RamFlash::program(const uint32_t offset, const void* src, const uint32_t le
   for (uint32_t i = 0; i < len; ++i) {
     uint8_t& cell = buffer_[offset + i];
     if ((cell & bytes[i]) != bytes[i]) ++violations_;  // a bit asked to go 0 -> 1: the chip cannot
+    dirty_ |= cell != (cell & bytes[i]);
     cell &= bytes[i];
   }
   return true;
@@ -22,6 +23,7 @@ bool RamFlash::program(const uint32_t offset, const void* src, const uint32_t le
 bool RamFlash::erase(const uint32_t offset, const uint32_t len) {
   if (!buffer_ || !inRange(offset, len) || offset % kSectorBytes != 0 || len % kSectorBytes != 0) return false;
   ++eraseCalls_;
+  for (uint32_t i = 0; i < len; ++i) dirty_ |= buffer_[offset + i] != 0xFF;
   std::memset(buffer_ + offset, 0xFF, len);
   return true;
 }
