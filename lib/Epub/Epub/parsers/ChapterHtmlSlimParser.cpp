@@ -836,7 +836,7 @@ void ChapterHtmlSlimParser::applyCssTextCombineToEntry(StyleStackEntry& entry, c
 void ChapterHtmlSlimParser::applyCssTextTransformToEntry(StyleStackEntry& entry, const CssStyle& cssStyle) {
   if (!cssStyle.hasTextTransform()) return;
   entry.hasTextTransform = true;
-  entry.textTransform = cssStyle.textTransform;
+  entry.textTransform = cssStyle.textTransform();
 }
 
 // A block's emphasis used to sit in one slot (currentCssStyle) that each nested block overwrote
@@ -1381,6 +1381,7 @@ void ChapterHtmlSlimParser::applyTextTransformToWordBuffer() {
         // The first letter of the word only; the rest of it keeps its own case.
         mapped = atWordStart ? utf8UpperCodepoint(cp) : cp;
         break;
+      case CssTextTransform::Unset:
       case CssTextTransform::None:
         break;
     }

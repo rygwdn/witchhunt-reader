@@ -1,5 +1,6 @@
 #include "RamFontStore.h"
 
+#include <Logging.h>
 #include <Memory.h>
 
 #include <cstring>

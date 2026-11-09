@@ -1592,18 +1592,14 @@ void CssParser::parseDeclarationIntoStyle(const std::string_view decl, CssStyle&
     // The case the text is DISPLAYED in. The source text keeps its own case; the layout gets the
     // transformed characters, so a heading font that carries only one case still draws.
     if (propValueBuf == "uppercase") {
-      style.textTransform = CssTextTransform::Uppercase;
-      style.defined.textTransform = 1;
+      style.defined.textTransform = static_cast<uint32_t>(CssTextTransform::Uppercase);
     } else if (propValueBuf == "lowercase") {
-      style.textTransform = CssTextTransform::Lowercase;
-      style.defined.textTransform = 1;
+      style.defined.textTransform = static_cast<uint32_t>(CssTextTransform::Lowercase);
     } else if (propValueBuf == "capitalize") {
-      style.textTransform = CssTextTransform::Capitalize;
-      style.defined.textTransform = 1;
+      style.defined.textTransform = static_cast<uint32_t>(CssTextTransform::Capitalize);
     } else if (propValueBuf == "none") {
       // Explicit none: it cancels an uppercase set on an ancestor, so it is a DEFINED value.
-      style.textTransform = CssTextTransform::None;
-      style.defined.textTransform = 1;
+      style.defined.textTransform = static_cast<uint32_t>(CssTextTransform::None);
     }
     // `inherit` stays unset: the element takes its parent's value.
   } else if (propNameBuf == "float") {
@@ -2487,7 +2483,9 @@ uint32_t packFlow(const CssStyle& s) {
   return (static_cast<unsigned>(s.writingMode) & 3u) | ((static_cast<unsigned>(s.direction) & 3u) << 2) |
          ((static_cast<unsigned>(s.textCombine) & 7u) << 4) | ((static_cast<unsigned>(s.textOrientation) & 3u) << 7) |
          ((static_cast<unsigned>(s.unicodeBidi) & 7u) << 9) | ((static_cast<unsigned>(s.whiteSpace) & 7u) << 12) |
-         (s.defined.textTransform ? (1u << 16) | ((static_cast<unsigned>(s.textTransform) & 3u) << 17) : 0);
+         (s.hasTextTransform()
+              ? (1u << 16) | ((s.defined.textTransform - 1u) << 17)
+              : 0);
 }
 
 void writePackedFlow(const uint32_t flow, uint8_t* const bytes) {
@@ -2514,8 +2512,8 @@ void unpackFlow(const uint32_t flow, CssStyle& s) {
   s.textOrientation = static_cast<CssTextOrientation>((flow >> 7) & 3u);
   s.unicodeBidi = static_cast<CssUnicodeBidi>((flow >> 9) & 7u);
   s.whiteSpace = static_cast<CssWhiteSpace>((flow >> 12) & 7u);
-  s.defined.textTransform = (flow >> 16) & 1u;
-  s.textTransform = static_cast<CssTextTransform>((flow >> 17) & 3u);
+  s.defined.textTransform =
+      (flow & (1u << 16)) ? (((flow >> 17) & 3u) + 1u) : static_cast<uint32_t>(CssTextTransform::Unset);
 }
 }  // namespace
 

@@ -584,3 +584,21 @@ TEST(CssCascade, FirstLetterAfterAnUnsupportedSelectorStaysUnsupported) {
   std::error_code ec;
   std::filesystem::remove(path, ec);
 }
+
+TEST(CssCascade, TextTransformCancellationSurvivesEveryStore) {
+  const std::vector<std::string> css = {
+      "p { text-transform: uppercase; writing-mode: vertical-rl; text-emphasis-style: filled dot; }\n"
+      "p.cancel { text-transform: none; }\n"};
+  resolveEverywhere(css, {"p", ""}, [&](const Store store, const CssStyle& style) {
+    EXPECT_TRUE(style.hasTextTransform()) << storeName(store);
+    EXPECT_EQ(style.textTransform(), CssTextTransform::Uppercase) << storeName(store);
+    EXPECT_EQ(style.writingMode, CssWritingMode::VerticalRl) << storeName(store);
+    EXPECT_EQ(style.textEmphasis, TextEmphasis::Dot) << storeName(store);
+  });
+  resolveEverywhere(css, {"p", "cancel"}, [&](const Store store, const CssStyle& style) {
+    EXPECT_TRUE(style.hasTextTransform()) << storeName(store);
+    EXPECT_EQ(style.textTransform(), CssTextTransform::None) << storeName(store);
+    EXPECT_EQ(style.writingMode, CssWritingMode::VerticalRl) << storeName(store);
+    EXPECT_EQ(style.textEmphasis, TextEmphasis::Dot) << storeName(store);
+  });
+}

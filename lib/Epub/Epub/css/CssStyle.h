@@ -270,7 +270,7 @@ class CssBox {
 // The case the text is DISPLAYED in (CSS text-transform). The source text keeps its own case:
 // only the characters handed to the layout change, so a book's search and dictionary still see
 // the words as they were written.
-enum class CssTextTransform : uint8_t { None = 0, Uppercase = 1, Lowercase = 2, Capitalize = 3 };
+enum class CssTextTransform : uint8_t { Unset = 0, None = 1, Uppercase = 2, Lowercase = 3, Capitalize = 4 };
 
 // Bitmask for tracking which properties have been explicitly set
 struct CssPropertyFlags {
@@ -306,7 +306,7 @@ struct CssPropertyFlags {
   uint32_t visibilityHidden : 1;
   uint32_t fontFamily : 1;
   uint32_t textEmphasis : 1;
-  uint32_t textTransform : 1;
+  uint32_t textTransform : 3;  // CssTextTransform; zero is Unset, then None/Uppercase/Lowercase/Capitalize.
 
   CssPropertyFlags()
       : textAlign(0),
@@ -405,10 +405,7 @@ struct CssStyle {
   // the body's times the multiplier; false for em, % and smaller/larger, which scale the parent's.
   bool fontSizeRootRelative = false;
   CssFloat cssFloat = CssFloat::None;  // float: left/right — signals inline image context
-  // Beside smallCaps in its byte, so the struct does not grow (see the size check below it).
-  bool smallCaps : 1 = false;         // font-variant: small-caps
-  // text-transform: the case the text is displayed in. None leaves the text as it is.
-  CssTextTransform textTransform : 2 = CssTextTransform::None;
+  bool smallCaps = false;              // font-variant: small-caps
   // Text made invisible while still in the flow. A PDF-to-EPUB conversion emits every OCR word
   // as its own absolutely positioned div with `color: transparent` under a full-page scan; laid
   // out as ordinary text that became eleven pages of single words per scan (Deckhand).
@@ -430,9 +427,9 @@ struct CssStyle {
   uint32_t fontFamily = 0;
   // A TextEmphasis mark (Shape | kOpen); 0 is `none`, which is a defined value.
   uint8_t textEmphasis = 0;
-  // What an <hr> leaves to draw (box.ruleBorder()), as two facts that cascade on their own: the `hr { border: 0 }` of a
-  // reset must not hide the rule a later `hr.sep { background: #000 }` paints. They only add up, so a doubt keeps the
-  // rule. No defined bit: 0 is "nothing declared".
+  // What an <hr> leaves to draw, as two facts that cascade on their own: the `hr { border: 0 }` of a reset must not
+  // hide the rule a later `hr.sep { background: #000 }` paints. They only add up, so a doubt keeps the rule. No defined
+  // bit: 0 is "nothing declared", and the flag word is all but full.
   static constexpr uint8_t kRuleBorderNone = 0x01;  // border none or hidden, or no width
   static constexpr uint8_t kRulePainted = 0x02;     // a visible border, or a background
   // Borders and background, and the <hr> facts above: in the three bytes before the flag word.
@@ -596,10 +593,7 @@ struct CssStyle {
       textEmphasis = base.textEmphasis;
       defined.textEmphasis = 1;
     }
-    if (base.defined.textTransform && take(defined.textTransform, 34)) {
-      textTransform = base.textTransform;
-      defined.textTransform = 1;
-    }
+    if (base.hasTextTransform() && take(hasTextTransform(), 34)) defined.textTransform = base.defined.textTransform;
     if (base.hasWhiteSpace() && take(hasWhiteSpace(), 35)) whiteSpace = base.whiteSpace;
     if (base.hasInitialLetter() && take(hasInitialLetter(), 36)) initialLetter = base.initialLetter;
     if (base.box.any()) box.cascadeFrom(base.box, rank, ranks ? ranks + kFirstBoxProperty : nullptr);
@@ -632,7 +626,8 @@ struct CssStyle {
   [[nodiscard]] bool hasSmallCaps() const { return defined.smallCaps; }
   [[nodiscard]] bool hasTextEmphasis() const { return defined.textEmphasis; }
   // An explicit `text-transform: none` counts as set: it cancels an inherited uppercase.
-  [[nodiscard]] bool hasTextTransform() const { return defined.textTransform; }
+  [[nodiscard]] bool hasTextTransform() const { return defined.textTransform != 0; }
+  [[nodiscard]] CssTextTransform textTransform() const { return static_cast<CssTextTransform>(defined.textTransform); }
   [[nodiscard]] bool hasColorTransparent() const { return defined.colorTransparent; }
   [[nodiscard]] bool hasOpacityZero() const { return defined.opacityZero; }
   [[nodiscard]] bool hasVisibilityHidden() const { return defined.visibilityHidden; }
@@ -756,7 +751,6 @@ struct CssStyle {
     fontSizeRootRelative = false;
     cssFloat = CssFloat::None;
     smallCaps = false;
-    textTransform = CssTextTransform::None;
     colorTransparent = false;
     opacityZero = false;
     visibilityHidden = false;
