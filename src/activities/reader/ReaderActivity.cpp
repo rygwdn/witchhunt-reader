@@ -27,6 +27,7 @@
 #include "KOReaderCredentialStore.h"
 #include "MdReaderActivity.h"
 #include "ReaderUtils.h"
+#include "RecentBooksStore.h"
 #include "SdCardFontGlobals.h"
 #include "SerialTestApi.h"
 #include "Txt.h"
@@ -898,8 +899,11 @@ void ReaderActivity::onEnter() {
   // The book's language picks the regional sibling of a Noto CJK reader font (SdCardFontSystem). book.bin holds it
   // from the second open on; a first open learns it from the load below, and such a font waits for it there.
   std::string cachedLanguage;
+  const std::string languageOverride =
+      probedEpub ? RECENT_BOOKS.getBookByPath(initialBookPath).languageOverride : std::string{};
   bool languagePending = false;
-  if (probedEpub && probedEpub->readCachedLanguage(cachedLanguage)) {
+  if (probedEpub && (!languageOverride.empty() || probedEpub->readCachedLanguage(cachedLanguage))) {
+    if (!languageOverride.empty()) cachedLanguage = languageOverride;
     sdFontSystem.setReaderLanguage(cachedLanguage);
   } else if (probedEpub) {
     sdFontSystem.setReaderLanguagePending();
@@ -1089,8 +1093,9 @@ void ReaderActivity::onEnter() {
       return;
     }
     // load() also applies the book's metadata sidecar, whose language book.bin does not keep.
-    const bool languageLearned = languagePending || epub->getLanguage() != cachedLanguage;
-    if (languageLearned) sdFontSystem.setReaderLanguage(epub->getLanguage());
+    const std::string& effectiveLanguage = languageOverride.empty() ? epub->getLanguage() : languageOverride;
+    const bool languageLearned = languagePending || effectiveLanguage != cachedLanguage;
+    if (languageLearned) sdFontSystem.setReaderLanguage(effectiveLanguage);
     if (bookFontsPending || languageLearned) {
       RenderLock lock;  // as at the start of onEnter(): a font install draws its popup
       ensureSdFontLoadedForPath(initialBookPath.c_str(), /*waitForBookFonts=*/false);

@@ -1175,8 +1175,8 @@ void openUiBookFonts() {
   uiBookFontsTried = true;
   if (!FsHelpers::hasEpubExtension(APP_STATE.openEpubPath)) return;
   const char* path = APP_STATE.openEpubPath.c_str();
-  std::string language;
-  if (BookMetadataCache::readLanguage(Epub::cachePathFor(path, "/.crosspoint"), language)) {
+  std::string language = RECENT_BOOKS.getBookByPath(path).languageOverride;
+  if (!language.empty() || BookMetadataCache::readLanguage(Epub::cachePathFor(path, "/.crosspoint"), language)) {
     sdFontSystem.setReaderLanguage(language);
   }
   const char* families[1 + BookFonts::kMaxAccents] = {};

@@ -9035,6 +9035,8 @@ void EpubReaderActivity::openReaderMenu() {
           {
             RenderLock lock(*this);
             resetBackgroundBuild();
+            sdFontSystem.setReaderLanguage(bookLanguageOverride.empty() ? epub->getLanguage() : bookLanguageOverride);
+            ensureSdFontLoadedForPath(epub->getPath().c_str());
             resetSectionKeepingPosition();
           }
           if (!RECENT_BOOKS.setReaderOverrides(epub->getPath(), bookOverrides())) {
