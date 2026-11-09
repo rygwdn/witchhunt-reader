@@ -197,7 +197,7 @@ bool EpubReaderActivity::evaluateAutoSyncPull() {
   }
   if (result != KOReaderSyncClient::OK) {
     LOG_INF("AutoSync", "Wake pull failed (%s); keeping current position", KOReaderSyncClient::errorString(result));
-    AUTOSYNC_STATE.markSyncFailed();
+    AUTOSYNC_STATE.markSyncFailed(AutoSyncState::FailureStage::Pull, result, job.httpStatus);
     return false;
   }
 

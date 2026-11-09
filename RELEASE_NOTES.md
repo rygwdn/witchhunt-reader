@@ -913,6 +913,7 @@ Everything since 2.37. Your books have one Library screen, with tabs for Recent,
 ### KOReader sync
 
 - **Send Document Metadata also sends the book's ISBN, Amazon ASIN, series and number in the series**, when the book gives them, beside its file name, title and authors, for self-hosted servers that use them. They go under the same names crosspoint-reader uses (`isbn`, `asin`, `series`, `series_index`). The setting is still off by default, and KOReader's own server ignores the extra details.
+- **The reader menu's Sync tab says why the last sync failed.** A **Last sync** row names the stage that failed (pull, push, push deferred, manual sync) and, for a request that failed, the error and its HTTP status: "Last sync failed: push: Network error (HTTP 503)". The reason is kept across a restart and cleared by the next successful sync.
 
 ### Updates
 

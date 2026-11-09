@@ -126,12 +126,15 @@ void runJob(KOReaderSyncJob& job) {
   switch (job.kind) {
     case KOReaderSyncJob::FETCH_PROGRESS:
       job.result = KOReaderSyncClient::getProgress(job.primaryHash, job.remote);
+      // The status of the request that produced this result: the failing one when it failed.
+      job.httpStatus = KOReaderSyncClient::lastHttpCode;
       if (job.smartProbe && !job.altHash.empty() && job.altHash != job.primaryHash) {
         job.altResult = KOReaderSyncClient::getProgress(job.altHash, job.altRemote);
       }
       break;
     case KOReaderSyncJob::SILENT_PUSH:
       job.result = KOReaderSyncClient::updateProgress(job.progress);
+      job.httpStatus = KOReaderSyncClient::lastHttpCode;
       break;
   }
   logInternalHeap("after_request");

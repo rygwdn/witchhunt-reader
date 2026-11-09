@@ -293,6 +293,10 @@ bool KOReaderSyncActivity::handleAutoPushPreflight() {
 
   if (warmupResult != KOReaderSyncClient::OK && warmupResult != KOReaderSyncClient::NOT_FOUND) {
     KOReaderSyncClient::endPersistentSession();
+#if CROSSPOINT_KOREADER_AUTOSYNC
+    AUTOSYNC_STATE.markSyncFailed(AutoSyncState::FailureStage::ManualPreFlight, warmupResult,
+                                  KOReaderSyncClient::lastHttpCode);
+#endif
     {
       RenderLock lock(*this);
       state = SYNC_FAILED;
@@ -401,6 +405,9 @@ void KOReaderSyncActivity::performFetchAndCompare() {
 
   if (result != KOReaderSyncClient::OK) {
     KOReaderSyncClient::endPersistentSession();
+#if CROSSPOINT_KOREADER_AUTOSYNC
+    AUTOSYNC_STATE.markSyncFailed(AutoSyncState::FailureStage::Pull, result, KOReaderSyncClient::lastHttpCode);
+#endif
     {
       RenderLock lock(*this);
       state = SYNC_FAILED;
@@ -629,6 +636,9 @@ void KOReaderSyncActivity::performUpload() {
   if (result != KOReaderSyncClient::OK) {
     // Drop the radio while user reads the result; full teardown happens at the session end (wifi_session::end()).
     esp_wifi_stop();
+#if CROSSPOINT_KOREADER_AUTOSYNC
+    AUTOSYNC_STATE.markSyncFailed(AutoSyncState::FailureStage::Push, result, KOReaderSyncClient::lastHttpCode);
+#endif
     {
       RenderLock lock(*this);
       state = SYNC_FAILED;
@@ -749,7 +759,9 @@ void KOReaderSyncActivity::onExit() {
   Activity::onExit();
 #if CROSSPOINT_KOREADER_AUTOSYNC
   if (state == SYNC_FAILED) {
-    AUTOSYNC_STATE.markSyncFailed();
+    // The stage is not known here (a hash or mapping failure); the specific sites already recorded
+    // their stage before entering SYNC_FAILED, so this only backstops the states without one.
+    AUTOSYNC_STATE.markSyncFailed(AutoSyncState::FailureStage::ManualPreFlight);
   }
 #endif
 

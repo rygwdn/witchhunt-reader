@@ -27,6 +27,9 @@ struct KOReaderSyncJob {
   unsigned long connectTimeoutMs = 0;
 
   KOReaderSyncClient::Error result = KOReaderSyncClient::OK;
+  // The HTTP status of the request the job made, for the last-failure record. 0 when the request
+  // never reached the server.
+  int httpStatus = 0;
   KOReaderProgress remote;
   KOReaderSyncClient::Error altResult = KOReaderSyncClient::NOT_FOUND;
   KOReaderProgress altRemote;

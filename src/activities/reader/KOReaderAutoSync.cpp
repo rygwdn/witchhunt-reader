@@ -56,6 +56,9 @@ bool AutoSyncState::saveToFile() {
   doc["lastPushedPage"] = lastPushedPage;
   doc["pending"] = pending;
   doc["lastSyncFailed"] = lastSyncFailedFlag;
+  doc["lastFailureStage"] = lastFailureStage_;
+  doc["lastFailureError"] = lastFailureError_;
+  doc["lastFailureHttpStatus"] = lastFailureHttpStatus_;
   doc["lastSeenSpine"] = lastSeenSpine;
   doc["lastSeenPage"] = lastSeenPage;
   doc["turnsSincePush"] = turnsSincePush;
@@ -88,6 +91,9 @@ bool AutoSyncState::loadFromFile() {
   // operand (badBitmaskCheck, on the S3 builds, the only ones that compile this file).
   pending = doc["pending"].as<bool>();
   lastSyncFailedFlag = doc["lastSyncFailed"].as<bool>();
+  lastFailureStage_ = doc["lastFailureStage"].as<uint8_t>();
+  lastFailureError_ = doc["lastFailureError"].as<uint8_t>();
+  lastFailureHttpStatus_ = doc["lastFailureHttpStatus"].as<int>();
   lastSeenSpine = doc["lastSeenSpine"] | -2;
   lastSeenPage = doc["lastSeenPage"] | -2;
   turnsSincePush = doc["turnsSincePush"].as<int32_t>();
@@ -125,11 +131,17 @@ void AutoSyncState::flush() {
   }
 }
 
-void AutoSyncState::markSyncFailed() {
+void AutoSyncState::markSyncFailed(const FailureStage stage, const KOReaderSyncClient::Error error,
+                                   const int httpStatus) {
+  // An existing failure keeps its first cause; the first failure is the one worth reporting.
   if (lastSyncFailedFlag) {
     return;
   }
   lastSyncFailedFlag = true;
+  lastFailureStage_ = static_cast<uint8_t>(stage);
+  lastFailureError_ = static_cast<uint8_t>(error);
+  // Kept in int16_t; HTTP status codes fit.
+  lastFailureHttpStatus_ = static_cast<int16_t>(httpStatus);
   saveToFile();
 }
 
@@ -138,6 +150,9 @@ void AutoSyncState::markSynced(const std::string& bookPath, const int spine, con
   const bool turnsDuringPush = turnsAtPushStart >= 0 && turnsSincePush > turnsAtPushStart;
   pending = turnsDuringPush && (lastSeenSpine != spine || lastSeenPage != page);
   lastSyncFailedFlag = false;
+  lastFailureStage_ = static_cast<uint8_t>(FailureStage::None);
+  lastFailureError_ = static_cast<uint8_t>(KOReaderSyncClient::OK);
+  lastFailureHttpStatus_ = 0;
   lastDocPath = bookPath;
   lastPushedSpine = spine;
   lastPushedPage = page;
@@ -234,7 +249,7 @@ bool KOReaderAutoSync::finalizeSilentPush(const uint64_t seq) {
   }
   if (job.result != KOReaderSyncClient::OK) {
     LOG_INF("AutoSync", "Silent push failed: %s", KOReaderSyncClient::errorString(job.result));
-    AUTOSYNC_STATE.markSyncFailed();
+    AUTOSYNC_STATE.markSyncFailed(AutoSyncState::FailureStage::Push, job.result, job.httpStatus);
     return false;
   }
   AUTOSYNC_STATE.markSynced(job.path, job.spine, job.page, job.turnsSincePushAtStart);
@@ -286,7 +301,7 @@ void KOReaderAutoSync::joinStashedSleepPush(const uint64_t postedSeq) {
     pendingSleepPush = KOReaderSyncJob{};
     if (!posted) {
       LOG_DBG("AutoSync", "Sleep push retry timed out; deferring to the next boundary");
-      AUTOSYNC_STATE.markSyncFailed();
+      AUTOSYNC_STATE.markSyncFailed(AutoSyncState::FailureStage::PushDeferred);
       return;
     }
     const unsigned long elapsed = millis() - start;
@@ -294,7 +309,7 @@ void KOReaderAutoSync::joinStashedSleepPush(const uint64_t postedSeq) {
   }
   if (!KOReaderSyncWorker::waitFor(seq, budget)) {
     LOG_DBG("AutoSync", "Sleep push still running at the join deadline; deferring to the next boundary");
-    AUTOSYNC_STATE.markSyncFailed();
+    AUTOSYNC_STATE.markSyncFailed(AutoSyncState::FailureStage::PushDeferred);
     return;
   }
   if (finalizeSilentPush(seq)) {

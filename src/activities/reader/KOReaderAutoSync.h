@@ -14,6 +14,7 @@
 #include <string>
 
 #include "KOReaderCredentialStore.h"
+#include "KOReaderSyncClient.h"
 #include "ProgressMapper.h"
 
 class AutoSyncState {
@@ -24,6 +25,12 @@ class AutoSyncState {
   int32_t lastPushedPage = -1;
   bool pending = false;
   bool lastSyncFailedFlag = false;
+  // The stage the recorded failure happened in, the KOReader client error (when the failure came
+  // from a sync request) and that request's HTTP status. Persisted, so the reader menu can say why
+  // the last sync failed, and survives a reboot.
+  uint8_t lastFailureStage_ = 0;
+  uint8_t lastFailureError_ = static_cast<uint8_t>(KOReaderSyncClient::OK);
+  int16_t lastFailureHttpStatus_ = 0;
 
   int32_t lastSeenSpine = -2;
   int32_t lastSeenPage = -2;
@@ -36,6 +43,16 @@ class AutoSyncState {
  public:
   AutoSyncState(const AutoSyncState&) = delete;
   AutoSyncState& operator=(const AutoSyncState&) = delete;
+
+  // Which stage of the sync the recorded failure happened in. Kept small and persisted so the
+  // reader menu's Sync tab can say why the last sync failed, not just that it did.
+  enum class FailureStage : uint8_t {
+    None = 0,
+    Pull,           // fetching the remote progress
+    Push,           // uploading the local progress
+    PushDeferred,   // the push never ran (worker busy / join deadline)
+    ManualPreFlight // the manual sync's warmup request failed before the real operation
+  };
 
   static AutoSyncState& getInstance() { return instance; }
 
@@ -53,8 +70,14 @@ class AutoSyncState {
   // Nonnegative baseline retains turns recorded while the async push was in flight.
   void markSynced(const std::string& bookPath, int spine, int page, int32_t turnsAtPushStart = -1);
 
-  void markSyncFailed();
+  // Records the last failure with its stage and, when the failure came from a KOReader sync
+  // request, the client error and HTTP status. Error OK means "not a KOReader client error"; the
+  // menu then describes the stage alone.
+  void markSyncFailed(FailureStage stage, KOReaderSyncClient::Error error = KOReaderSyncClient::OK, int httpStatus = 0);
   bool lastSyncFailed() const { return lastSyncFailedFlag; }
+  FailureStage lastFailureStage() const { return static_cast<FailureStage>(lastFailureStage_); }
+  KOReaderSyncClient::Error lastFailureError() const { return static_cast<KOReaderSyncClient::Error>(lastFailureError_); }
+  int lastFailureHttpStatus() const { return lastFailureHttpStatus_; }
 
   int32_t getTurnsSincePush() const { return turnsSincePush; }
   bool lastNoteWasTurn() const { return lastNoteWasTurnFlag; }
