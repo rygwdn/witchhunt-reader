@@ -55,6 +55,15 @@ TEST(PageSignificantImagesTest, ManySmallIconsBelowThresholdStayInsignificant) {
   EXPECT_FALSE(page.hasSignificantImages(kViewportW, kViewportH));
 }
 
+TEST(PageSignificantImagesTest, EightPercentCoverageTriggersRefreshAtTheBoundary) {
+  Page below;
+  below.elements.push_back(makeImage(0, 0, kViewportW, 63));
+  EXPECT_FALSE(below.hasSignificantImages(kViewportW, kViewportH));
+  Page boundary;
+  boundary.elements.push_back(makeImage(0, 0, kViewportW, 64));
+  EXPECT_TRUE(boundary.hasSignificantImages(kViewportW, kViewportH));
+}
+
 TEST(PageSignificantImagesTest, ZeroViewportFallsBackToHasImages) {
   Page page;
   page.elements.push_back(makeImage(0, 0, 10, 10));

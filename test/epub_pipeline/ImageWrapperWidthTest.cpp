@@ -154,6 +154,15 @@ TEST_F(ImageWrapperWidthFixture, PublisherSizedImageIsLeftAlone) {
   EXPECT_EQ(imageWidth("<div class=\"full60\"><img class=\"sized\" src=\"big.png\" alt=\"\"/></div>"), 50);
 }
 
+TEST_F(ImageWrapperWidthFixture, DirectPercentageWidthHasALegibilityFloorWithoutUpscalingNativeArt) {
+  EXPECT_EQ(imageWidth("<div><img src=\"big.png\" style=\"width:10%\" alt=\"\"/></div>"), 168);
+  EXPECT_EQ(imageWidth("<div><img src=\"small.png\" style=\"width:10%\" alt=\"\"/></div>"), 120);
+}
+
+TEST_F(ImageWrapperWidthFixture, DirectPercentageWidthAboveTheFloorIsPreserved) {
+  EXPECT_EQ(imageWidth("<div><img src=\"big.png\" style=\"width:50%\" alt=\"\"/></div>"), 240);
+}
+
 TEST_F(ImageWrapperWidthFixture, FloatedPercentBoxKeepsItsWidth) {
   const int w =
       imageWidth("<div class=\"side\"><img src=\"big.png\" alt=\"\"/></div><p>Text that wraps beside the figure.</p>");
