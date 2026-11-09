@@ -51,6 +51,7 @@ struct WifiPowerSaveGuard {
 } /* namespace */
 
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
+  customDownload = false;
   updateAvailable = false;
   latestVersion.clear();
   releaseName.clear();
@@ -155,6 +156,25 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   return HTTP_ERROR;
 }
 
+OtaUpdater::OtaUpdaterError OtaUpdater::setCustomUrl(const std::string& url) {
+  updateAvailable = false;
+  const size_t schemeLength = url.compare(0, 7, "http://") == 0 ? 7 : url.compare(0, 8, "https://") == 0 ? 8 : 0;
+  if (!schemeLength || url.size() <= schemeLength || url.size() >= sizeof(SETTINGS.customFirmwareUrl) ||
+      url[schemeLength] == '/' ||
+      url.find_first_of(" \t\r\n") != std::string::npos) {
+    return INVALID_URL;
+  }
+  customDownload = true;
+  otaUrl = url;
+  latestVersion.clear();
+  releaseName.clear();
+  releaseNotes.clear();
+  otaSize = totalSize = processedSize = 0;
+  otaHasSha256 = false;
+  updateAvailable = true;
+  return OK;
+}
+
 bool OtaUpdater::isUpdateNewer() const {
   if (!updateAvailable || latestVersion.empty() || latestVersion == CROSSPOINT_VERSION) {
     return false;
@@ -192,7 +212,7 @@ void OtaUpdater::cancelUpdate() {
 }
 
 OtaUpdater::OtaUpdaterError OtaUpdater::beginInstallUpdate() {
-  if (!isUpdateNewer()) {
+  if (!updateAvailable || (!customDownload && !isUpdateNewer())) {
     return UPDATE_OLDER_ERROR;
   }
   // The digest is the only check of the whole image: esp_ota_end()'s own validation is bypassed for
@@ -477,9 +497,9 @@ OtaUpdater::OtaUpdaterError OtaUpdater::performInstallUpdateStep() {
 
   esp_err_t finish_err = esp_ota_end(handle);
   otaWriteHandle = nullptr;
-  if (finish_err != ESP_OK && finish_err != ESP_ERR_OTA_VALIDATE_FAILED) {
+  if (finish_err != ESP_OK && (customDownload || finish_err != ESP_ERR_OTA_VALIDATE_FAILED)) {
     LOG_ERR("OTA", "esp_ota_end failed: %s", esp_err_to_name(finish_err));
-    installResult = INTERNAL_UPDATE_ERROR;
+    installResult = customDownload ? INVALID_IMAGE : INTERNAL_UPDATE_ERROR;
     return installResult;
   }
 
@@ -489,7 +509,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::performInstallUpdateStep() {
   const esp_partition_t* updatePartition = ota_boot::idleAppPartition();
   esp_err_t boot_err = (finish_err == ESP_ERR_OTA_VALIDATE_FAILED) ? ESP_ERR_OTA_VALIDATE_FAILED
                                                                    : esp_ota_set_boot_partition(updatePartition);
-  if (boot_err == ESP_ERR_OTA_VALIDATE_FAILED) {
+  if (boot_err == ESP_ERR_OTA_VALIDATE_FAILED && !customDownload) {
     LOG_INF("OTA", "Validation failed (expected for unsigned Arduino builds) - forcing boot partition");
     boot_err = static_cast<esp_err_t>(forceSetOtaBootPartition());
     if (boot_err != ESP_OK) {

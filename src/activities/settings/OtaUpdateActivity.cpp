@@ -10,6 +10,10 @@
 
 #include "FontDownloadActivity.h"
 #include "FontInstaller.h"
+#include <cstring>
+
+#include "CrossPointSettings.h"
+#include "activities/util/KeyboardEntryActivity.h"
 #include "MappedInputManager.h"
 #include "SdCardFontGlobals.h"
 #include "SilentRestart.h"
@@ -42,7 +46,7 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
   // font cache. Idempotent - the secondary buffer is already gone by now.
   releaseMemoryForDownload(renderer, "OTA");
 
-  const auto res = updater.checkForUpdate();
+  const auto res = customDownload ? updater.setCustomUrl(SETTINGS.customFirmwareUrl) : updater.checkForUpdate();
   if (res != OtaUpdater::OK) {
     LOG_DBG("OTA", "Update check failed: %d", res);
     {
@@ -53,7 +57,7 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
     return;
   }
 
-  if (!updater.isUpdateNewer()) {
+  if (!customDownload && !updater.isUpdateNewer()) {
     LOG_DBG("OTA", "No new update available (latest=%s, current=%s)", updater.getLatestVersion().c_str(),
             CROSSPOINT_VERSION);
     checkPacks();
@@ -71,7 +75,9 @@ void OtaUpdateActivity::askToUpdate() {
   ConfirmationActivity::Question question;
   // With a release title, that is the headline and "New update" its caption; without one, the
   // dialog reads as it always has.
-  if (updater.getReleaseName().empty()) {
+  if (customDownload) {
+    question.headline = tr(STR_FIRMWARE_UPDATE_PROMPT);
+  } else if (updater.getReleaseName().empty()) {
     question.headline = tr(STR_NEW_UPDATE);
   } else {
     question.title = tr(STR_NEW_UPDATE);
@@ -81,8 +87,13 @@ void OtaUpdateActivity::askToUpdate() {
   // Several lines in one slot: FUI's layoutText() breaks on \n explicitly and keeps a blank
   // line (FreeInkUICore.h), so the two versions and, below a gap, the opening lines of the
   // release notes each start their own line without needing more text slots.
-  question.message = std::string(tr(STR_CURRENT_VERSION)) + CROSSPOINT_VERSION + "\n" +
-                     std::string(tr(STR_NEW_VERSION)) + updater.getLatestVersion();
+  question.message = std::string(tr(STR_CURRENT_VERSION)) + CROSSPOINT_VERSION + "\n";
+  if (customDownload) {
+    question.message += std::string(tr(STR_FIRMWARE_DOWNLOAD_URL)) + "\n" + SETTINGS.customFirmwareUrl + "\n\n" +
+                        tr(STR_CUSTOM_FIRMWARE_WARNING);
+  } else {
+    question.message += std::string(tr(STR_NEW_VERSION)) + updater.getLatestVersion();
+  }
   if (!updater.getReleaseNotes().empty()) {
     question.message += "\n\n" + updater.getReleaseNotes();
   }
@@ -198,6 +209,42 @@ const char* OtaUpdateActivity::packLine(char* buf, const size_t size) const {
 
 void OtaUpdateActivity::onEnter() {
   Activity::onEnter();
+  if (customDownload) {
+    startActivityForResult(
+        std::make_unique<KeyboardEntryActivity>(
+            renderer, mappedInput, tr(STR_FIRMWARE_DOWNLOAD_URL),
+            SETTINGS.customFirmwareUrl[0] ? SETTINGS.customFirmwareUrl : "http://",
+            sizeof(SETTINGS.customFirmwareUrl) - 1, InputType::Url),
+        [this](const ActivityResult& result) {
+          if (result.isCancelled) {
+            finish();
+            return;
+          }
+          const auto& url = std::get<KeyboardResult>(result.data).text;
+          if (updater.setCustomUrl(url) != OtaUpdater::OK) {
+            {
+              RenderLock lock(*this);
+              failureReason = OtaUpdater::INVALID_URL;
+              state = FAILED;
+            }
+            requestUpdate();
+            return;
+          }
+          if (url != SETTINGS.customFirmwareUrl) {
+            {
+              RenderLock lock(*this);
+              std::memcpy(SETTINGS.customFirmwareUrl, url.c_str(), url.size() + 1);
+            }
+            SETTINGS.saveToFile();
+          }
+          connectWifi();
+        });
+    return;
+  }
+  connectWifi();
+}
+
+void OtaUpdateActivity::connectWifi() {
 
   // Free the heap the WiFi stack needs before it is brought up, not after -
   // association itself is the allocation-heavy step, well ahead of TLS. On the C3s
@@ -269,7 +316,9 @@ void OtaUpdateActivity::render(RenderLock&&) {
         metrics.verticalSpacing;
     renderer.drawCenteredText(
         UI_10_FONT_ID, y,
-        (std::to_string(updater.getProcessedSize()) + " / " + std::to_string(updater.getTotalSize())).c_str());
+        (updater.getTotalSize() ? std::to_string(updater.getProcessedSize()) + " / " +
+                                     std::to_string(updater.getTotalSize())
+                               : std::to_string(updater.getProcessedSize())).c_str());
   } else if (state == NO_UPDATE) {
     renderer.drawCenteredText(UI_10_FONT_ID, top, firmwareDeclined ? tr(STR_NEW_UPDATE) : tr(STR_NO_UPDATE), true,
                               EpdFontFamily::BOLD);
@@ -331,6 +380,12 @@ void OtaUpdateActivity::render(RenderLock&&) {
         break;
       case OtaUpdater::NO_CHECKSUM_ERROR:
         reason = tr(STR_FIRMWARE_NO_CHECKSUM);
+        break;
+      case OtaUpdater::INVALID_URL:
+        reason = tr(STR_INVALID_FIRMWARE_URL);
+        break;
+      case OtaUpdater::INVALID_IMAGE:
+        reason = tr(STR_INVALID_FIRMWARE);
         break;
       default:
         break;

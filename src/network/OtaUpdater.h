@@ -10,6 +10,7 @@
 
 class OtaUpdater {
   bool updateAvailable = false;
+  bool customDownload = false;
   std::string latestVersion;
   // The release's title and the opening lines of its notes, for the confirmation dialog. Either
   // may be empty. Under 330 B together, held until the update or Back reboots.
@@ -47,6 +48,8 @@ class OtaUpdater {
     CHECKSUM_ERROR,
     // The release metadata lists no SHA-256 for the asset, so the image could not be checked.
     NO_CHECKSUM_ERROR,
+    INVALID_URL,
+    INVALID_IMAGE,
   };
 
   size_t getOtaSize() const { return otaSize; }
@@ -77,6 +80,8 @@ class OtaUpdater {
   // the install read, the release's title and notes and the asset's URL, for the heap of the session that follows. The
   // latest version stays, for the screen. isUpdateNewer() is false from now on, so no install can begin.
   void releaseCheckDetails();
+  // Raw image: no release/version metadata or external digest. Scheme is explicit; TLS remains strict.
+  OtaUpdaterError setCustomUrl(const std::string& url);
   OtaUpdaterError beginInstallUpdate();
   OtaUpdaterError performInstallUpdateStep();
   void cancelUpdate();

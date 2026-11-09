@@ -31,6 +31,7 @@ class OtaUpdateActivity : public Activity {
   static constexpr unsigned int UNINITIALIZED_PERCENTAGE = 111;
 
   State state = WIFI_SELECTION;
+  const bool customDownload;
   unsigned int lastUpdaterPercentage = UNINITIALIZED_PERCENTAGE;
   uint32_t lastOtaDrawMs = 0;  // throttles progress redraws during the streaming install
   OtaUpdater updater;
@@ -53,10 +54,11 @@ class OtaUpdateActivity : public Activity {
   void updatePacks();
   // The packs' line for packCheck, formatted into `buf` when it holds the count; nullptr before the check.
   const char* packLine(char* buf, size_t size) const;
+  void connectWifi();
 
  public:
-  explicit OtaUpdateActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-      : Activity("OtaUpdate", renderer, mappedInput), updater() {}
+  explicit OtaUpdateActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool customDownload = false)
+      : Activity("OtaUpdate", renderer, mappedInput), customDownload(customDownload), updater() {}
   void onEnter() override;
   bool usesWifi() const override { return true; }
   void onExit() override;

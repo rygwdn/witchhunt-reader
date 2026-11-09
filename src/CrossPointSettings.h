@@ -917,6 +917,8 @@ class CrossPointSettings {
   uint8_t showWeatherOnHome = 1;
   // Include release candidate builds when checking for OTA updates.
   uint8_t includeBetaUpdates = 0;
+  // One persistent URL, bounded to the keyboard limit; never allocated on the loop-task stack.
+  char customFirmwareUrl[256] = "";
   // Accept any TLS certificate on https requests (1 = skip validation).
   //
   // For self-hosted servers with a private CA or a self-signed certificate —

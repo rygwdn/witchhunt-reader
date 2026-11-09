@@ -826,6 +826,9 @@ Read the upgrade notes at the end of this section before you update.
 - **mr-tbot**, for the Murphy M3 hardware notes, and **roman910dev** and **a1exb0nd** for the reports behind the Markdown tables and code, the chapter list and the footnote Back fixes.
 
 Source-level credits remain in the relevant files.
+## Local upstream restack — unreleased
+
+- **Custom URL Firmware Update** joins the SD-card and OTA choices in System → Firmware Update. Enter a direct HTTP(S) firmware URL, review it in the firmware information confirmation, then download and install. The URL is remembered; no OPDS firmware catalog is needed. HTTP carries no server authentication, and no release checksum is available on this path.
 
 ## 2.40 — 2026-10-13
 

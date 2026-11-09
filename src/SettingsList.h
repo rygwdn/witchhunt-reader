@@ -648,6 +648,8 @@ inline void buildSettings(const RowSink& emit) {
   // cluttering the device settings screen.
   emit(SettingInfo::String(StrId::STR_OPDS_DOWNLOAD_FOLDER, SETTINGS.opdsDownloadFolder,
                            sizeof(SETTINGS.opdsDownloadFolder), "opdsDownloadFolder"));
+  emit(SettingInfo::String(StrId::STR_FIRMWARE_DOWNLOAD_URL, SETTINGS.customFirmwareUrl,
+                           sizeof(SETTINGS.customFirmwareUrl), "customFirmwareUrl"));
   emit(SettingInfo::Enum(StrId::STR_OPDS_FILENAME_FORMAT, &CrossPointSettings::opdsFilenameFormat,
                          {StrId::STR_FMT_AUTHOR_TITLE, StrId::STR_FMT_TITLE_AUTHOR, StrId::STR_FMT_TITLE},
                          "opdsFilenameFormat"));
