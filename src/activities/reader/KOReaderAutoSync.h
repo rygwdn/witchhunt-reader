@@ -50,7 +50,8 @@ class AutoSyncState {
 
   void noteProgress(const std::string& bookPath, int spine, int page);
 
-  void markSynced(const std::string& bookPath, int spine, int page);
+  // Nonnegative baseline retains turns recorded while the async push was in flight.
+  void markSynced(const std::string& bookPath, int spine, int page, int32_t turnsAtPushStart = -1);
 
   void markSyncFailed();
   bool lastSyncFailed() const { return lastSyncFailedFlag; }

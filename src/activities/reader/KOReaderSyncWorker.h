@@ -20,7 +20,8 @@ struct KOReaderSyncJob {
   KOReaderProgress progress;
   std::string path;
   int spine = -1;
-  int page = -1;
+  // Interval turns already covered by this push; later turns remain due after completion.
+  int32_t turnsSincePushAtStart = -1;
 
   unsigned long connectTimeoutMs = 0;
 
