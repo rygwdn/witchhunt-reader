@@ -5,6 +5,7 @@
 #include <Epub/ShapingHeapCheck.h>
 #include <Epub/hyphenation/Hyphenator.h>
 #include <Epub/parsers/ChapterHtmlSlimParser.h>
+#include <Epub/TypographyProfile.h>
 #include <GfxRenderer.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -97,8 +98,6 @@ bool buildDictionaryHtmlPages(GfxRenderer& renderer, const std::string& definiti
     }
   } releaseLayoutMemory;
   {
-    // For the parser's lifetime, which is the layout: the last section build installed its own book's patterns.
-    const ScopedLanguageHyphenator scopedHyphenator(hyphenator);
     // Heap-allocated as Section does -- the parser object is far too large for a
     // stack local. A null epub is safe here because imageRendering=2 suppresses
     // <img> entirely, and every path that dereferences epub sits behind either
@@ -141,6 +140,9 @@ bool buildDictionaryHtmlPages(GfxRenderer& renderer, const std::string& definiti
       pagesOut.clear();
       return false;
     }
+    TypographyProfile typography;
+    typography.hyphenator = hyphenator;
+    parser->setTypography(typography);
 
     // The size only drives the parser's progress reporting and its page-LUT
     // reserve; no progress callback is installed here, and the normalized form

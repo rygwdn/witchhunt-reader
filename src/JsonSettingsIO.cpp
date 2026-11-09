@@ -917,6 +917,7 @@ RecentBooksLoad JsonSettingsIO::loadRecentBooks(std::vector<LegacyRecentBook>& o
       row.overrides.setFromStored(entry.field, obj[entry.key] | -1, numbering);
     }
     row.overrides.setFromStored(Field::EnforceMinimumFontSize, obj["enforceMinimumFontSizeOverride"] | -1, numbering);
+    row.overrides.languageOverride = obj["languageOverride"] | std::string("");
     out.push_back(std::move(row));
   }
 

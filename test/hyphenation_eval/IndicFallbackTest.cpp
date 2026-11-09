@@ -29,9 +29,8 @@ std::pair<uint32_t, uint32_t> neighbours(const std::string& word, const size_t o
 }  // namespace
 
 TEST(IndicFallback, ABreakNeverFallsInsideASyllable) {
-  Hyphenator::setLanguageHyphenator(nullptr);
   for (const std::string& word : {std::string("प्रार्थनासंस्कृतम्कृष्णज्ञानम्"), std::string("শ্রীঈশ্বরচন্দ্রকর্তৃক")}) {
-    const auto breaks = Hyphenator::breakOffsets(word, true);
+    const auto breaks = Hyphenator::breakOffsets(word, true, nullptr);
     EXPECT_GE(breaks.size(), 3u) << word;
     for (const auto& b : breaks) {
       const auto [before, after] = neighbours(word, b.byteOffset);
@@ -42,9 +41,8 @@ TEST(IndicFallback, ABreakNeverFallsInsideASyllable) {
 
 // Pins that a word outside the Indic blocks keeps a break at every index the prefix and suffix minimums leave.
 TEST(IndicFallback, ALatinWordsFallbackBreaksAreUnchanged) {
-  Hyphenator::setLanguageHyphenator(nullptr);
   const std::string word = "Donaudampfschiffahrt";
-  const auto breaks = Hyphenator::breakOffsets(word, true);
+  const auto breaks = Hyphenator::breakOffsets(word, true, nullptr);
   const size_t first = LiangWordConfig::kDefaultMinPrefix;
   const size_t last = word.size() - LiangWordConfig::kDefaultMinSuffix;
   ASSERT_EQ(last - first + 1, breaks.size());
@@ -53,11 +51,10 @@ TEST(IndicFallback, ALatinWordsFallbackBreaksAreUnchanged) {
 
 // An Arabic forced split falls only between base clusters: never before a mark, never after a ZWJ.
 TEST(IndicFallback, AnArabicForcedSplitFallsBetweenBaseClusters) {
-  Hyphenator::setLanguageHyphenator(nullptr);
   const std::string zwj = "\xE2\x80\x8D";
   const std::string word = "\u0643\u064E\u062A\u064E\u0627\u0628\u064F\u0646\u0640" + zwj + "\u0645\u0652\u0644" + zwj +
                            "\u0643\u062A\u0627\u0628\u0627\u0646\u0651\u0650";
-  const auto breaks = Hyphenator::breakOffsets(word, true);
+  const auto breaks = Hyphenator::breakOffsets(word, true, nullptr);
   EXPECT_GE(breaks.size(), 3u);
   for (const auto& b : breaks) {
     const auto [before, after] = neighbours(word, b.byteOffset);
@@ -69,7 +66,6 @@ TEST(IndicFallback, AnArabicForcedSplitFallsBetweenBaseClusters) {
 
 // A Latin or emoji word with a ZWJ or ZWNJ keeps a break at every index, as without the joiner.
 TEST(IndicFallback, AJoinerOutsideArabicBlocksNoBreak) {
-  Hyphenator::setLanguageHyphenator(nullptr);
   const std::string zwj = "\xE2\x80\x8D";
   const std::string zwnj = "\xE2\x80\x8C";
   const std::string man = "\xF0\x9F\x91\xA8";
@@ -77,19 +73,18 @@ TEST(IndicFallback, AJoinerOutsideArabicBlocksNoBreak) {
   for (const std::string& word : {std::string("Donau") + zwnj + "dampf" + zwj + "schifffahrt",
                                   std::string("Donau") + man + zwj + woman + "dampfschifffahrt"}) {
     const size_t cpCount = codepointsOf(word).size();
-    const auto breaks = Hyphenator::breakOffsets(word, true);
+    const auto breaks = Hyphenator::breakOffsets(word, true, nullptr);
     EXPECT_EQ(cpCount - LiangWordConfig::kDefaultMinSuffix - LiangWordConfig::kDefaultMinPrefix + 1, breaks.size());
   }
 }
 
 // An Arabic letter's ZWNJ and ZWJ still bind: no break before the joiner, none after the ZWJ.
 TEST(IndicFallback, AnArabicJoinerBlocksItsBreaks) {
-  Hyphenator::setLanguageHyphenator(nullptr);
   const std::string zwj = "\xE2\x80\x8D";
   const std::string zwnj = "\xE2\x80\x8C";
   const std::string word =
       "\u0643\u062A\u0627\u0628" + zwnj + "\u0643\u062A\u0627\u0628" + zwj + "\u0643\u062A\u0627\u0628\u0627\u0646";
-  for (const auto& b : Hyphenator::breakOffsets(word, true)) {
+  for (const auto& b : Hyphenator::breakOffsets(word, true, nullptr)) {
     const auto [before, after] = neighbours(word, b.byteOffset);
     EXPECT_NE(arabic::ZWNJ, after);
     EXPECT_NE(arabic::ZWJ, after);
@@ -104,7 +99,7 @@ namespace {
 std::vector<size_t> myanmarBreakIndexes(const std::string& word) {
   const std::vector<uint32_t> cps = codepointsOf(word);
   std::vector<size_t> indexes;
-  for (const auto& b : Hyphenator::breakOffsets(word, true)) {
+  for (const auto& b : Hyphenator::breakOffsets(word, true, nullptr)) {
     EXPECT_FALSE(b.requiresInsertedHyphen) << word << " at byte " << b.byteOffset;
     const size_t idx = codepointsOf(word.substr(0, b.byteOffset)).size();
     size_t next = idx + 1;
@@ -121,7 +116,6 @@ std::vector<size_t> myanmarBreakIndexes(const std::string& word) {
 // A Myanmar phrase wider than the line is cut between syllables only: never after the stacker, never before a killed
 // final consonant or kinzi (the dot below skipped), never inside a number, and never with a hyphen.
 TEST(IndicFallback, AMyanmarPhraseIsCutBetweenSyllablesWithoutAHyphen) {
-  Hyphenator::setLanguageHyphenator(nullptr);
   // မင်္ဂလာပါ: kinzi and the stacked ga stay with ma, so the cuts are before la and pa.
   EXPECT_EQ(myanmarBreakIndexes("မင်္ဂလာပါ"), (std::vector<size_t>{5, 7}));
   // ကျောင်းသား: the killed nga stays in ကျောင်း; the one cut is before sa.
@@ -138,11 +132,10 @@ TEST(IndicFallback, AMyanmarPhraseIsCutBetweenSyllablesWithoutAHyphen) {
 
 // Beside a Myanmar letter no hyphen is drawn; inside the Latin part of the same word it still is.
 TEST(IndicFallback, AHyphenIsDrawnOnlyAwayFromMyanmar) {
-  Hyphenator::setLanguageHyphenator(nullptr);
   const std::string word = "Rangoonရန်ကုန်မြို့";
   const size_t latin = std::string("Rangoon").size();
   size_t myanmarBreaks = 0;
-  for (const auto& b : Hyphenator::breakOffsets(word, true)) {
+  for (const auto& b : Hyphenator::breakOffsets(word, true, nullptr)) {
     if (b.byteOffset < latin) {
       EXPECT_TRUE(b.requiresInsertedHyphen) << "at byte " << b.byteOffset;
     } else {
@@ -162,14 +155,11 @@ TEST(IndicFallback, AMyanmarPhraseEndsALineWhereTheFallbackWouldCutIt) {
     return out;
   };
   for (const std::string word : {"မင်္ဂလာပါ", "ကျောင်းသား", "ကြောင့်မြန်မာ", "၁၂၃၄ကျပ်", "ကမ္ဘာ", "ကာ‍ကာကာ"}) {
-    Hyphenator::setLanguageHyphenator(nullptr);
-    const std::vector<size_t> fallback = offsets(Hyphenator::breakOffsets(word, true));
-    Hyphenator::setLanguageHyphenator(Hyphenator::forLanguage("en"));
+    const std::vector<size_t> fallback = offsets(Hyphenator::breakOffsets(word, true, nullptr));
     const std::vector<Hyphenator::BreakInfo> lineEnds = Hyphenator::myanmarLineEndBreaks(word);
     for (const auto& b : lineEnds) EXPECT_FALSE(b.requiresInsertedHyphen) << word;
     EXPECT_EQ(fallback, offsets(lineEnds)) << word;
   }
-  Hyphenator::setLanguageHyphenator(nullptr);
   // Not where Latin meets Myanmar, nor before a bracket: Rangoon|ရန်|ကုန် is cut before ka only, (ကာကာ) after its
   // first syllable only; and a Latin word has none.
   EXPECT_EQ(offsets(Hyphenator::myanmarLineEndBreaks("Rangoonရန်ကုန်")), (std::vector<size_t>{16}));

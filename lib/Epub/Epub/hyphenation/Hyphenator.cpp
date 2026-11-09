@@ -25,7 +25,6 @@ static constexpr Iso639Mapping kIso639Mappings[] = {
     {"ben", "bn"}, {"guj", "gu"}, {"hin", "hi"}, {"kan", "kn"}, {"mal", "ml"}, {"mar", "mr"},
     {"ori", "or"}, {"ory", "or"}, {"pan", "pa"}, {"san", "sa"}, {"tam", "ta"}, {"tel", "te"}};
 
-const LanguageHyphenator* Hyphenator::cachedHyphenator_ = nullptr;
 
 namespace {
 
@@ -213,7 +212,8 @@ void sortAndDedupeBreakInfos(std::vector<Hyphenator::BreakInfo>& infos) {
 
 }  // namespace
 
-void Hyphenator::breakOffsets(const std::string& word, const bool includeFallback, Scratch& scratch) {
+void Hyphenator::breakOffsets(const std::string& word, const bool includeFallback,
+                              const LanguageHyphenator* hyphenator, Scratch& scratch) {
   std::vector<BreakInfo>& breaks = scratch.breaks;
   breaks.clear();
   if (word.empty()) {
@@ -224,7 +224,7 @@ void Hyphenator::breakOffsets(const std::string& word, const bool includeFallbac
   std::vector<CodepointInfo>& cps = scratch.cps;
   collectCodepoints(word, cps);
   trimSurroundingPunctuationAndFootnote(cps);
-  const auto* hyphenator = cachedHyphenator_;
+
 
   // Detect apostrophe-like separators early; used by both branches below.
   bool hasApostropheLikeSeparator = false;
@@ -309,9 +309,10 @@ void Hyphenator::breakOffsets(const std::string& word, const bool includeFallbac
   }
 }
 
-std::vector<Hyphenator::BreakInfo> Hyphenator::breakOffsets(const std::string& word, const bool includeFallback) {
+std::vector<Hyphenator::BreakInfo> Hyphenator::breakOffsets(const std::string& word, const bool includeFallback,
+                                                            const LanguageHyphenator* hyphenator) {
   Scratch scratch;
-  breakOffsets(word, includeFallback, scratch);
+  breakOffsets(word, includeFallback, hyphenator, scratch);
   return std::move(scratch.breaks);
 }
 
@@ -348,8 +349,6 @@ std::vector<Hyphenator::BreakInfo> Hyphenator::myanmarLineEndBreaks(const std::s
   }
   return breaks;
 }
-
-void Hyphenator::setPreferredLanguage(const std::string& lang) { cachedHyphenator_ = hyphenatorForLanguage(lang); }
 
 const LanguageHyphenator* Hyphenator::forLanguage(const std::string& lang) { return hyphenatorForLanguage(lang); }
 

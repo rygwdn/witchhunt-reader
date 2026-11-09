@@ -140,6 +140,9 @@ class Section {
   // The vertical-text request the section was built or loaded with (BuildParams::verticalText), and whether the build
   // set it vertical-rl (kStatusVertical): what flowContext() is made of. Here, in the padding before buildState_.
   VerticalText request_ = VerticalText::Off;
+  // Retained alongside request_ so a loaded cache has the same language profile as its build.
+  std::string languageOverride_;
+
   bool vertical_ = false;
   // The answer this section's load or build took to whether its layout takes in the heading file before it
   // (carriesPrevious; carriesHeadingFile). In the same padding.
@@ -305,8 +308,10 @@ class Section {
     bool bionicReadingEnabled = false;
     bool inlineFootnotePreviews = false;
     uint8_t imageRendering = 0;
+    // Empty follows the EPUB language; otherwise this BCP 47 override selects typography and cache identity.
+    char languageOverride[16] = {};
     // The reader's request for the book, Off for a language never set vertically (FlowContext::requestFor); hashed
-    // only when not Off, so a horizontal variant keeps its key. Beside imageRendering, in its padding.
+    // only when not Off, so a horizontal variant keeps the key. Beside imageRendering, in its padding.
     VerticalText verticalText = VerticalText::Off;
     // Rung IDs and ratios are hashed independently of the body font ID.
     // Default (empty) preserves the selected face's scale-only fallback.

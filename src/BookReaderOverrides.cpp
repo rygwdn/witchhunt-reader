@@ -19,16 +19,17 @@ int8_t inRange(const int stored, const int maxValue) {
 constexpr int kOnOff = 1;
 
 // overrides.bin: the magic, the format version, the numbering its sizes and steps are in, the count of values, the
-// values (int8, in Field order), the SD family name's length and its bytes. A later firmware appends fields and writes
-// a larger count; this one reads the ones it knows and leaves the rest. kFormatVersion changes only for a layout this
-// reading cannot follow.
+// values (int8, in Field order), the SD family name's length and bytes, then an `L` marker, language length and bytes.
+// Earlier files end after the family name. A later firmware appends fields and writes a larger count; this one reads
+// the ones it knows and leaves the rest. kFormatVersion changes only for a layout this reading cannot follow.
 constexpr char kMagic[2] = {'B', 'O'};
 constexpr uint8_t kFormatVersion = 1;
 constexpr size_t kHeaderBytes = 6;  // magic, version, two numbering stamps, count
 // Longer than any family name the settings can hold (CrossPointSettings::sdFontFamilyName).
 constexpr size_t kMaxNameBytes = 63;
-constexpr size_t kMaxFileBytes = kHeaderBytes + 255 + 1 + kMaxNameBytes;
-
+constexpr uint8_t kLanguageOverrideMarker = 'L';
+constexpr size_t kMaxLanguageBytes = 63;
+constexpr size_t kMaxFileBytes = kHeaderBytes + 255 + 1 + kMaxNameBytes + 2 + kMaxLanguageBytes;
 std::string pathIn(const std::string& cacheDir) { return cacheDir + "/" + BookReaderOverridesFile::kName; }
 
 }  // namespace
@@ -157,7 +158,7 @@ void BookReaderOverrides::setSdFontFamilyFromStored(std::string name) {
 }
 
 bool BookReaderOverrides::any() const {
-  if (!sdFontFamilyOverride.empty()) return true;
+  if (!sdFontFamilyOverride.empty() || !languageOverride.empty()) return true;
   for (uint8_t i = 0; i < kFieldCount; ++i) {
     if (get(static_cast<Field>(i)) >= 0) return true;
   }
@@ -191,6 +192,20 @@ bool load(const std::string& cacheDir, BookReaderOverrides& out) {
 
   BookReaderOverrides read;
   read.setSdFontFamilyFromStored(bytes.substr(nameAt + 1, byteAt(nameAt)));
+  const size_t languageAt = nameAt + 1 + byteAt(nameAt);
+  if (languageAt < bytes.size() && byteAt(languageAt) == kLanguageOverrideMarker) {
+    if (bytes.size() < languageAt + 2) {
+      LOG_ERR("BKO", "%s has a cut language override", path.c_str());
+      return false;
+    }
+    const size_t languageBytes = byteAt(languageAt + 1);
+    if (languageBytes > kMaxLanguageBytes || bytes.size() < languageAt + 2 + languageBytes) {
+      LOG_ERR("BKO", "%s has an invalid language override", path.c_str());
+      return false;
+    }
+    read.languageOverride = bytes.substr(languageAt + 2, languageBytes);
+  }
+
   const size_t known = std::min<size_t>(count, BookReaderOverrides::kFieldCount);
   for (size_t i = 0; i < known; ++i) {
     read.setFromStored(static_cast<BookReaderOverrides::Field>(i), static_cast<int8_t>(byteAt(kHeaderBytes + i)),
@@ -207,11 +222,17 @@ bool save(const std::string& cacheDir, const BookReaderOverrides& overrides) {
     LOG_ERR("BKO", "Could not remove %s", path.c_str());
     return false;
   }
+  if (overrides.languageOverride.size() > kMaxLanguageBytes) {
+    LOG_ERR("BKO", "Language override is too long to save");
+    return false;
+  }
+
 
   const BookReaderOverrides::Numbering numbering = BookReaderOverrides::current();
   const size_t nameBytes = std::min(overrides.sdFontFamilyOverride.size(), kMaxNameBytes);
+  const size_t languageBytes = overrides.languageOverride.size();
   std::string bytes;
-  bytes.reserve(kHeaderBytes + BookReaderOverrides::kFieldCount + 1 + nameBytes);
+  bytes.reserve(kHeaderBytes + BookReaderOverrides::kFieldCount + 1 + nameBytes + 2 + languageBytes);
   bytes.append(kMagic, sizeof kMagic);
   bytes.push_back(static_cast<char>(kFormatVersion));
   bytes.push_back(static_cast<char>(numbering.fontSizeOrder));
@@ -222,6 +243,9 @@ bool save(const std::string& cacheDir, const BookReaderOverrides& overrides) {
   }
   bytes.push_back(static_cast<char>(nameBytes));
   bytes.append(overrides.sdFontFamilyOverride, 0, nameBytes);
+  bytes.push_back(static_cast<char>(kLanguageOverrideMarker));
+  bytes.push_back(static_cast<char>(languageBytes));
+  bytes.append(overrides.languageOverride);
 
   const std::string tmp = path + ".tmp";
   bool written = false;

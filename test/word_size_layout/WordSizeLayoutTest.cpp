@@ -20,6 +20,7 @@
 
 #include "Epub/FontSizeLadder.h"
 #include "Epub/ParsedText.h"
+#include "Epub/TypographyProfile.h"
 #include "Epub/blocks/TextBlock.h"
 #include "Epub/hyphenation/Hyphenator.h"
 #include "GfxRenderer.h"
@@ -887,9 +888,10 @@ TEST_F(GuideDotsRender, SingleWordLineGetsNoDot) {
 // the widest candidate of either kind that fits, a tie going to the shorter, as measuring every candidate chose.
 TEST(HyphenationSearch, TheWidestFittingPrefixIsChosenAtEveryColumn) {
   GfxRenderer renderer;
-  Hyphenator::setPreferredLanguage("de");
+  const TypographyProfile german = TypographyProfile::forLanguage("de");
   for (const std::string word : {"Quadratkilometerstand", "Kilometer_Quadratwurzelrechnung"}) {
-    const std::vector<Hyphenator::BreakInfo> breaks = Hyphenator::breakOffsets(word, /*includeFallback=*/true);
+    const std::vector<Hyphenator::BreakInfo> breaks =
+        Hyphenator::breakOffsets(word, /*includeFallback=*/true, german.hyphenator);
     ASSERT_GE(breaks.size(), 3u) << word;
     for (int column = 30; column < static_cast<int>(word.size()) * GfxRenderer::GLYPH_W; column += 5) {
       // The oracle: every candidate measured, as the shim measures (each code point a glyph, the hyphen one more).
@@ -907,6 +909,7 @@ TEST(HyphenationSearch, TheWidestFittingPrefixIsChosenAtEveryColumn) {
         }
       }
       ParsedText text(false, /*hyphenationEnabled=*/true, noIndentStyle());
+      text.setTypography(german);
       text.addWord(word, EpdFontFamily::REGULAR);
       const auto result = layout(text, renderer, static_cast<uint16_t>(column));
       ASSERT_FALSE(result.lines.empty()) << word << " at " << column;
@@ -918,7 +921,6 @@ TEST(HyphenationSearch, TheWidestFittingPrefixIsChosenAtEveryColumn) {
       EXPECT_EQ(word.substr(0, bestOffset) + (bestHyphen ? "-" : ""), first) << word << " at " << column;
     }
   }
-  Hyphenator::setPreferredLanguage("");
 }
 TEST(FontSizeLadderTest, ClaimedBitmapFaceCompetesWithBodyWithoutRestrictingNativeFaces) {
   FontSizeLadder ladder;

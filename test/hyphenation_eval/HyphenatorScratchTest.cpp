@@ -37,28 +37,28 @@ const std::vector<std::string> kWords = {
 
 TEST(HyphenatorScratch, BreaksAreTheSameAsTheAllocatingForm) {
   for (const char* lang : {"en", "de", "it"}) {
-    const ScopedLanguageHyphenator scoped(Hyphenator::forLanguage(lang));
+    const LanguageHyphenator* hyphenator = Hyphenator::forLanguage(lang);
     Hyphenator::Scratch scratch;
     for (const bool fallback : {false, true}) {
       for (const std::string& word : kWords) {
         SCOPED_TRACE(std::string(lang) + " \"" + word + "\" fallback=" + (fallback ? "1" : "0"));
-        Hyphenator::breakOffsets(word, fallback, scratch);
-        EXPECT_TRUE(sameBreaks(scratch.breaks, Hyphenator::breakOffsets(word, fallback)));
+        Hyphenator::breakOffsets(word, fallback, hyphenator, scratch);
+        EXPECT_TRUE(sameBreaks(scratch.breaks, Hyphenator::breakOffsets(word, fallback, hyphenator)));
       }
     }
   }
 }
 
 TEST(HyphenatorScratch, AGrownScratchTakesShorterWordsWithoutGrowing) {
-  const ScopedLanguageHyphenator scoped(Hyphenator::forLanguage("en"));
+  const LanguageHyphenator* hyphenator = Hyphenator::forLanguage("en");
   Hyphenator::Scratch scratch;
-  Hyphenator::breakOffsets("incomprehensibilities", true, scratch);
+  Hyphenator::breakOffsets("incomprehensibilities", true, hyphenator, scratch);
   ASSERT_FALSE(scratch.breaks.empty());
   const auto* cps = scratch.cps.data();
   const auto* indexes = scratch.indexes.data();
   const auto* breaks = scratch.breaks.data();
   for (const char* word : {"condition", "hyphenation", "reading"}) {
-    Hyphenator::breakOffsets(word, true, scratch);
+    Hyphenator::breakOffsets(word, true, hyphenator, scratch);
     EXPECT_EQ(scratch.cps.data(), cps) << word;
     EXPECT_EQ(scratch.indexes.data(), indexes) << word;
     EXPECT_EQ(scratch.breaks.data(), breaks) << word;

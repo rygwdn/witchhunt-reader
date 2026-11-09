@@ -11,6 +11,7 @@
 
 #include "Epub/ParsedText.h"
 #include "Epub/TextEmphasis.h"
+#include "Epub/TypographyProfile.h"
 #include "Epub/TokenBoundary.h"
 #include "Epub/blocks/TextBlock.h"
 #include "Epub/hyphenation/Hyphenator.h"
@@ -220,8 +221,8 @@ TEST(CjkEmphasis, ASpanWithOneMarkableCharacterKeepsItsRecord) {
 }
 
 TEST(CjkEmphasis, AHyphenationRemainderKeepsItsMark) {
-  Hyphenator::setPreferredLanguage("en");
   ParsedText text(false, /*hyphenationEnabled=*/true, leftAligned());
+  text.setTypography(TypographyProfile::forLanguage("en"));
   text.addWord("internationalization", EpdFontFamily::REGULAR, false, false, 100, 0, 0, Dot);
   Result r;
   layout(text, 80, r);

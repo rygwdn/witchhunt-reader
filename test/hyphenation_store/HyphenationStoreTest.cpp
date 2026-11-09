@@ -146,7 +146,6 @@ class ProviderScope {
     forgetPackPatterns();
     setHyphenationPatternProvider(nullptr);
     gStore = nullptr;
-    Hyphenator::setLanguageHyphenator(nullptr);
   }
 };
 
@@ -427,10 +426,8 @@ TEST(HyphenationStore, PackLanguagesHyphenateExactlyAsTheBuiltInTries) {
     size_t breaks = 0;
     for (const std::string& word : words) {
       for (const bool fallback : {false, true}) {
-        Hyphenator::setLanguageHyphenator(&reference);
-        const auto expected = Hyphenator::breakOffsets(word, fallback);
-        Hyphenator::setLanguageHyphenator(fromPack);
-        const auto actual = Hyphenator::breakOffsets(word, fallback);
+        const auto expected = Hyphenator::breakOffsets(word, fallback, &reference);
+        const auto actual = Hyphenator::breakOffsets(word, fallback, fromPack);
         ASSERT_EQ(describe(actual), describe(expected)) << word;
         breaks += actual.size();
       }
@@ -461,11 +458,10 @@ TEST(HyphenationStore, AForgottenPackLeavesHeldHyphenatorsHarmless) {
   ProviderScope scope(store);
   const LanguageHyphenator* held = Hyphenator::forLanguage("de");
   ASSERT_NE(held, nullptr);
-  Hyphenator::setLanguageHyphenator(held);
-  EXPECT_FALSE(Hyphenator::breakOffsets("Silbentrennung", false).empty());
+  EXPECT_FALSE(Hyphenator::breakOffsets("Silbentrennung", false, held).empty());
   forgetPackPatterns();
   store.unmapAll();
-  EXPECT_TRUE(Hyphenator::breakOffsets("Silbentrennung", false).empty());
+  EXPECT_TRUE(Hyphenator::breakOffsets("Silbentrennung", false, held).empty());
   // Asked again, the registry maps it again.
   EXPECT_NE(Hyphenator::forLanguage("de"), nullptr);
 }
@@ -538,7 +534,6 @@ TEST(HyphenationStore, AddedLanguagesHyphenateAsTheirPatterns) {
     const LanguageHyphenator* hyphenator = Hyphenator::forLanguage(code);
     ASSERT_NE(hyphenator, nullptr);
     EXPECT_EQ(hyphenator->insertsHyphen(), entry->insertsHyphen);
-    Hyphenator::setLanguageHyphenator(hyphenator);
 
     std::ifstream in(std::string(HYPHENATION_PACK_REFERENCE_DIR) + "/" + code + "_reference.txt");
     ASSERT_TRUE(in.good());
@@ -559,7 +554,7 @@ TEST(HyphenationStore, AddedLanguagesHyphenateAsTheirPatterns) {
         expected << cps[i].byteOffset << (entry->insertsHyphen ? "+ " : " ");
         ++breaks;
       }
-      ASSERT_EQ(describe(Hyphenator::breakOffsets(word, false)), expected.str()) << word;
+      ASSERT_EQ(describe(Hyphenator::breakOffsets(word, false, hyphenator)), expected.str()) << word;
       ++words;
     }
     EXPECT_GE(words, 150u);

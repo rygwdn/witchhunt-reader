@@ -1,6 +1,6 @@
 add_executable(HyphenationEvaluationTest
   HyphenationEvaluationTest.cpp
-  ScopedLanguageHyphenatorTest.cpp
+  HyphenatorLanguageTest.cpp
   IndicFallbackTest.cpp
   HyphenatorScratchTest.cpp
   ${REPO_ROOT}/lib/Epub/Epub/hyphenation/Hyphenator.cpp

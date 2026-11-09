@@ -146,8 +146,8 @@ TEST(CjkPunctuationWidths, JapaneseLetsAFullStopEndingALineStayFull) {
 TEST(CjkPunctuationWidths, APageBottomRetryKeepsTheMarksWidths) {
   // The retry re-lays a hyphenated line with its words whole: it merges tokens back and measures again, so the
   // line-edge widths must stay in step with the tokens. The last line's 」 is half-width before 。 as without a retry.
-  Hyphenator::setPreferredLanguage("ko");
   ParsedText text(false, /*hyphenationEnabled=*/true, aligned(CssTextAlign::Justify));
+  text.setTypography(TypographyProfile::forLanguage("ko"));
   for (const char* word : {"가나", "다라마바사아", "자」。차"}) text.addWord(word, EpdFontFamily::REGULAR);
   GfxRenderer renderer;
   std::vector<Line> lines;
@@ -494,8 +494,8 @@ TEST(CjkPushIn, APushedInLineFillsItsLineInEveryAlignment) {
 TEST(CjkPushIn, AWordHyphenatedEarlierKeepsTheShrinkInStep) {
   // 가나다라마바 splits after 가나다라마 (Korean, hyphenation on), inserting a token. The next line, 바 字、字字, is 55
   // px and fits 50 only with 、 halved: the inserted token must not move 、's shrink onto another token.
-  Hyphenator::setPreferredLanguage("ko");
   ParsedText text(false, /*hyphenationEnabled=*/true, aligned(CssTextAlign::Left));
+  text.setTypography(TypographyProfile::forLanguage("ko"));
   text.addWord("가나다라마바", EpdFontFamily::REGULAR);
   text.addWord("字、字字字。字字", EpdFontFamily::REGULAR);
   const auto lines = layout(text, 50);

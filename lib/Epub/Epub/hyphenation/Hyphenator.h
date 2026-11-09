@@ -18,25 +18,19 @@ class Hyphenator {
                                   //         (explicit '-' or eligible apostrophe contraction boundary).
   };
 
-  // Returns byte offsets where the word may be hyphenated.
+  // Returns byte offsets where the word may be hyphenated, using the caller's language patterns.
   //
   // Break sources (in priority order):
   //   1. Explicit hyphens already present in the word (e.g. '-' or soft-hyphen U+00AD).
-  //      When found, language patterns are additionally run on each alphabetic segment
-  //      between separators so compound words can break within their parts.
-  //      Example: "US-Satellitensystems" yields breaks after "US-" (no inserted hyphen)
-  //               plus pattern breaks inside "Satellitensystems" (Sa|tel|li|ten|sys|tems).
-  //   2. Apostrophe contractions between letters (e.g. all'improvviso).
-  //      Liang patterns are run per alphabetic segment around apostrophes.
-  //      A direct break at the apostrophe boundary is allowed only when the left
-  //      segment has at least 3 letters and the right segment has at least 3 letters,
-  //      avoiding short clitics (e.g. l', d') and contraction tails (e.g. 've, 're, 'll).
-  //   3. Language-specific Liang patterns (e.g. German de_patterns).
-  //      Example: "Quadratkilometer" -> Qua|drat|ki|lo|me|ter.
-  //   4. Fallback every-N-chars splitting (only when includeFallback is true AND no
-  //      pattern breaks were found). Used as a last resort to prevent a single oversized
-  //      word from overflowing the page width.
-  static std::vector<BreakInfo> breakOffsets(const std::string& word, bool includeFallback);
+  //   2. Apostrophe contractions between letters.
+  //   3. Language-specific Liang patterns.
+  //   4. Fallback every-N-chars splitting when includeFallback is true and no pattern breaks
+  //      were found.
+  //
+  // A null hyphenator means the language has no patterns: only explicit hyphens and fallback
+  // splitting remain.
+  static std::vector<BreakInfo> breakOffsets(const std::string& word, bool includeFallback,
+                                             const LanguageHyphenator* hyphenator);
 
   // breakOffsets' working memory: the word's code points, the language's break indexes and the breaks found. A layout
   // keeps one (ParsedText::LayoutScratch) and hands it to every word it hyphenates, so a word costs no allocations
@@ -57,8 +51,9 @@ class Hyphenator {
       }
     }
   };
-  // The same, in `scratch`: the breaks are left in scratch.breaks (cleared first).
-  static void breakOffsets(const std::string& word, bool includeFallback, Scratch& scratch);
+  // Reuses caller-owned layout scratch while keeping language selection local to the caller.
+  static void breakOffsets(const std::string& word, bool includeFallback, const LanguageHyphenator* hyphenator,
+                           Scratch& scratch);
 
   // Where a line may end inside the Myanmar text of `word`, in ascending order, none drawing a hyphen: between two
   // syllables of a run, where the fallback's rule allows a cut (myanmar::breakAllowed), whatever the hyphenation
@@ -71,11 +66,8 @@ class Hyphenator {
   // text that keeps its spaces (CSS white-space: pre) is cut here, as CSS's overflow-wrap cuts, not at its syllables.
   static std::vector<BreakInfo> anywhereBreaks(const std::string& word);
 
-  // Provide a publication-level language hint (e.g. "en", "en-US", "ru") used to select hyphenation rules.
-  static void setPreferredLanguage(const std::string& lang);
-
-  // The patterns for a language tag ("en", "en-US", "eng"), null when the language has none. The book's
-  // TypographyProfile holds this, and the section build installs it with setLanguageHyphenator().
+  // The patterns for a language tag ("en", "en-US", "eng"), null when they are unavailable.
+  // TypographyProfile keeps the selected pointer and layout passes it explicitly to breakOffsets().
   static const LanguageHyphenator* forLanguage(const std::string& lang);
   // The code of the language a tag hyphenates by ("de" for "de-AT" or "ger"), whether or not its patterns are
   // available; null when the firmware does not hyphenate the language. Names its pack (hyph-<code>.cphyph).
@@ -84,27 +76,4 @@ class Hyphenator {
   // LanguageRegistry.h): 0 for the patterns the image carried before packs. 0 with hyphenation off, without asking
   // the pack provider (which maps the trie on the X3 and X4): such a layout keeps its key whatever pack is installed.
   static uint32_t layoutKey(const std::string& lang, bool hyphenationEnabled);
-  static void setLanguageHyphenator(const LanguageHyphenator* hyphenator) { cachedHyphenator_ = hyphenator; }
-  // The patterns breakOffsets() uses now: the last installed, null when none is.
-  static const LanguageHyphenator* languageHyphenator() { return cachedHyphenator_; }
-
- private:
-  static const LanguageHyphenator* cachedHyphenator_;
-};
-
-// Installs a language's patterns for a layout that is not a section build, and puts back the ones it found. Without
-// it such a layout hyphenates by whatever book the last section build was for, or by nothing when no build has run
-// since boot.
-class ScopedLanguageHyphenator {
- public:
-  explicit ScopedLanguageHyphenator(const LanguageHyphenator* hyphenator)
-      : previous_(Hyphenator::languageHyphenator()) {
-    Hyphenator::setLanguageHyphenator(hyphenator);
-  }
-  ~ScopedLanguageHyphenator() { Hyphenator::setLanguageHyphenator(previous_); }
-  ScopedLanguageHyphenator(const ScopedLanguageHyphenator&) = delete;
-  ScopedLanguageHyphenator& operator=(const ScopedLanguageHyphenator&) = delete;
-
- private:
-  const LanguageHyphenator* previous_;
 };

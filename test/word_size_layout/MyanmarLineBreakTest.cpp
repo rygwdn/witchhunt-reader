@@ -13,8 +13,8 @@
 #include <vector>
 
 #include "Epub/ParsedText.h"
+#include "Epub/TypographyProfile.h"
 #include "Epub/blocks/TextBlock.h"
-#include "Epub/hyphenation/Hyphenator.h"
 #include "GfxRenderer.h"
 
 namespace {
@@ -47,8 +47,10 @@ Lines layOut(ParsedText& text, const int width) {
   return lines;
 }
 
-Lines layOutWords(const std::vector<std::string>& words, const int width, const bool hyphenation = false) {
+Lines layOutWords(const std::vector<std::string>& words, const int width, const bool hyphenation = false,
+                  const TypographyProfile& typography = TypographyProfile{}) {
   ParsedText text(false, hyphenation, leftAligned());
+  text.setTypography(typography);
   for (const std::string& word : words) text.addWord(word, EpdFontFamily::REGULAR);
   return layOut(text, width);
 }
@@ -61,11 +63,7 @@ std::string firstLinePart(const std::string& phrase, const int room, const bool 
   return lines[0][1];
 }
 
-class MyanmarLineBreak : public testing::Test {
- protected:
-  // No language's patterns: every break below is Myanmar's own.
-  ScopedLanguageHyphenator noPatterns{nullptr};
-};
+class MyanmarLineBreak : public testing::Test {};
 
 }  // namespace
 
@@ -150,15 +148,14 @@ TEST_F(MyanmarLineBreak, LatinInsideAPhraseIsNotCut) {
 
 // A Latin word in a Myanmar paragraph takes no pattern break with hyphenation off, and its hyphen with it on.
 TEST_F(MyanmarLineBreak, ALatinWordTakesPatternBreaksOnlyWithHyphenationOn) {
-  const ScopedLanguageHyphenator english(Hyphenator::forLanguage("en"));
-  ASSERT_NE(nullptr, Hyphenator::languageHyphenator());
+  const TypographyProfile english = TypographyProfile::forLanguage("en");
   const std::vector<std::string> words = {"မြန်မာ", "international", "ကာ"};
   // 6 + 1 + 13 code points: "international" does not fit after the phrase, but its first syllables do.
-  const Lines off = layOutWords(words, 150);
+  const Lines off = layOutWords(words, 150, false, english);
   ASSERT_GE(off.size(), 2u);
   EXPECT_EQ(off[0], (std::vector<std::string>{"မြန်မာ"}));
   EXPECT_EQ("international", off[1][0]);
-  const Lines on = layOutWords(words, 150, true);
+  const Lines on = layOutWords(words, 150, true, english);
   ASSERT_GE(on.size(), 2u);
   ASSERT_EQ(2u, on[0].size());
   EXPECT_EQ('-', on[0][1].back());

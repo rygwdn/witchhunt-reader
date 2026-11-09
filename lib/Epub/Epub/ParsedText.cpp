@@ -3155,7 +3155,7 @@ bool ParsedText::hyphenateWordAtIndex(const size_t wordIndex, const int availabl
   if (kept) {
     hyphenatorBreaks = Hyphenator::anywhereBreaks(word);
   } else if (hyphenationEnabled || allowFallbackBreaks) {
-    Hyphenator::breakOffsets(word, allowFallbackBreaks, scratch_->hyphenation);
+    Hyphenator::breakOffsets(word, allowFallbackBreaks, typography_.hyphenator, scratch_->hyphenation);
   }
   const auto byOffset = [](const Hyphenator::BreakInfo& a, const Hyphenator::BreakInfo& b) {
     return a.byteOffset < b.byteOffset;

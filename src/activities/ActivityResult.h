@@ -56,6 +56,7 @@ struct MenuResult {
   // Appended like the above: -1 = default, otherwise CrossPointSettings::PUBLISHER_FONTS.
   int8_t publisherFontsOverride = -1;
   int8_t enforceMinimumFontSizeOverride = -1;
+  std::string languageOverride;
 };
 
 struct ChapterResult {

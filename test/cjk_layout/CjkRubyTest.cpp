@@ -464,8 +464,8 @@ TEST(RubyGroups, ALatinBaseSplitByBionicReadingStaysOneGroup) {
 }
 
 TEST(RubyGroups, AGroupBaseIsNeverHyphenated) {
-  Hyphenator::setPreferredLanguage("en");
   ParsedText text(false, /*hyphenationEnabled=*/true, aligned(CssTextAlign::Left));
+  text.setTypography(TypographyProfile::forLanguage("en"));
   text.addWord("internationalization", EpdFontFamily::REGULAR);
   ASSERT_TRUE(text.addRubyGroup(0, 1, "x"));
   const auto lines = layout(text, 60);
@@ -656,8 +656,8 @@ TEST(RubyEdges, APageBottomRetryKeepsTheRubyInside) {
   // The retry re-lays a hyphenated line with its words whole: it merges tokens back and measures again, so the
   // ruby's reserves must stay in step with the tokens. 아あああ煙 is 55 px; with 煙's ruby 3 px past it the line
   // ends before 煙, and the next line starts at it.
-  Hyphenator::setPreferredLanguage("ko");
   ParsedText text(false, /*hyphenationEnabled=*/true, aligned(CssTextAlign::Justify));
+  text.setTypography(TypographyProfile::forLanguage("ko"));
   for (const char* word : {"가나", "다라마바사아", "あああ煙を"}) text.addWord(word, EpdFontFamily::REGULAR);
   ASSERT_TRUE(text.addRubyGroup(5, 1, "けむり"));
   bool retried = false;
@@ -671,8 +671,8 @@ TEST(RubyEdges, APageBottomRetryKeepsTheRubyInside) {
 TEST(RubyEdges, ARetriedLineStartingWithAGroupHoldsItsReserve) {
   // Line 2 is retried whole (the page-bottom breaker): 煙 is 13 px (3 px pushed on its right, before the space) and
   // holds its ruby's 2 px left overhang, so 煙 다라마바사아 is 2 + 13 + 5 + 60 = 80 px: it does not fit in 78.
-  Hyphenator::setPreferredLanguage("ko");
   ParsedText text(false, /*hyphenationEnabled=*/true, aligned(CssTextAlign::Left));
+  text.setTypography(TypographyProfile::forLanguage("ko"));
   for (const char* word : {"ああああああと煙", "다라마바사아"}) text.addWord(word, EpdFontFamily::REGULAR);
   ASSERT_TRUE(text.addRubyGroup(7, 1, "けむり"));
   bool retried = false;
@@ -687,8 +687,8 @@ TEST(RubyEdges, AWordHyphenatedAfterARetryStaysInsideToo) {
   // After the retried first line, the rest is broken again from there (the suffix breaker). 煙 starts line 4 holding
   // its ruby's 2 px left overhang, 13 px wide: the word split at that line's end has 58 - 2 - 13 - 5 = 38 px left,
   // not 40, so 다라마 ends it at 50 px rather than 다라마바 at 60.
-  Hyphenator::setPreferredLanguage("ko");
   ParsedText text(false, /*hyphenationEnabled=*/true, aligned(CssTextAlign::Left));
+  text.setTypography(TypographyProfile::forLanguage("ko"));
   for (const char* word : {"가나", "다라마바사아", "ああああ煙", "다라마바사아"})
     text.addWord(word, EpdFontFamily::REGULAR);
   ASSERT_TRUE(text.addRubyGroup(6, 1, "けむり"));
@@ -705,8 +705,8 @@ TEST(RubyEdges, AWordHyphenatedAfterAGroupStartingALineStaysInside) {
   // 煙's ruby passes it by 2 px on the left, held inside the line where 煙 starts line 2, and 3 on the right, a push
   // (a space follows): 煙 is 13 px wide. The word split at that line's end has 78 - 2 - 13 - 5 = 58 px left, not 60:
   // "inter-" no longer fits.
-  Hyphenator::setPreferredLanguage("en");
   ParsedText text(false, /*hyphenationEnabled=*/true, aligned(CssTextAlign::Left));
+  text.setTypography(TypographyProfile::forLanguage("en"));
   text.addWord("ああああああと煙", EpdFontFamily::REGULAR);
   text.addWord("internationalization", EpdFontFamily::REGULAR);
   ASSERT_TRUE(text.addRubyGroup(7, 1, "けむり"));

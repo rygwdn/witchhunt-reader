@@ -35,7 +35,6 @@
 #include "ShapingHeapCheck.h"
 #include "TypographyProfile.h"
 #include "blocks/ImageBlock.h"  // image_scratch: pass-wide decode arena
-#include "hyphenation/Hyphenator.h"
 #include "parsers/ChapterHtmlSlimParser.h"
 
 namespace {
@@ -545,14 +544,16 @@ void Section::becomeCarried(const BuildParams& p) {
 }
 
 uint32_t Section::calculatePropertyHash(const BuildParams& p) {
-  uint8_t buffer[160];
+  uint8_t buffer[176];
   static_assert(sizeof(buffer) >= 23 + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint16_t) +
                                       BlockFontFamilies::kMaxFamilies * 3 * sizeof(int32_t) + sizeof(uint8_t) +
-                                      sizeof(uint32_t) + sizeof(uint8_t) + sizeof(uint8_t) +
+                                      sizeof(uint32_t) + 2 * sizeof(uint8_t) +
                                       sizeof(p.fontSizeLadder.count) +
-                                      FontSizeLadder::kMaxRungs * (sizeof(int32_t) + sizeof(uint16_t)),
+                                      FontSizeLadder::kMaxRungs * (sizeof(int32_t) + sizeof(uint16_t)) +
+                                      sizeof(p.paragraphIndent) + sizeof(p.languageOverride),
                 "the settings (23 B), Book's style line spacing, every family, the vertical request, the "
-                "hyphenation patterns, the body size, every ladder rung and the paragraph indent fit");
+                "hyphenation patterns, the body size, every ladder rung, the paragraph indent and the 16-byte "
+                "language override fit");
   size_t offset = 0;
 
   auto append = [&](const void* ptr, size_t size) {
@@ -622,6 +623,9 @@ uint32_t Section::calculatePropertyHash(const BuildParams& p) {
   // Only when the reader chose one: Book's Style, the default, keeps the key every chapter had before the setting.
   if (p.paragraphIndent != static_cast<uint8_t>(ParagraphIndent::FromBook)) {
     append(&p.paragraphIndent, sizeof(p.paragraphIndent));
+  }
+  if (p.languageOverride[0] != '\0') {
+    append(p.languageOverride, sizeof(p.languageOverride));
   }
 
   return fnv1a(buffer, offset);
@@ -893,6 +897,7 @@ bool Section::loadSectionFile(const BuildParams& p) {
   // Loaded or not, the section is now held to this request: horizontal under it until a cache or a build says
   // otherwise, so flowContext() never pairs another request with this outcome.
   request_ = p.verticalText;
+  languageOverride_ = p.languageOverride;
   vertical_ = false;
   embeddedStyleFallback = false;
   if (carriedAway(p)) {
@@ -913,6 +918,7 @@ bool Section::loadSectionFile(const BuildParams& p) {
   const auto refuse = [this, &p] {
     clearCache();  // closes file before removal
     request_ = p.verticalText;
+    languageOverride_ = p.languageOverride;
     return false;
   };
 
@@ -1091,6 +1097,7 @@ bool Section::clearCache() {
   cssLowHeapDegraded_ = false;
   simplified_ = false;
   request_ = VerticalText::Off;  // a fresh section's, until a load or a build names one
+  languageOverride_.clear();
   vertical_ = false;
   carriesHeading_ = false;
 
@@ -1579,6 +1586,7 @@ Section::BuildPhaseResult Section::runBuildSetup(BuildState& st) {
   shapingDegraded_ = false;
   simplified_ = false;
   request_ = p.verticalText;
+  languageOverride_ = p.languageOverride;
   vertical_ = false;
 
   if (!Storage.openFileForWrite("SCT", filePath, file)) {
@@ -1712,8 +1720,9 @@ Section::BuildPhaseResult Section::runBuildSetup(BuildState& st) {
   if (st.region()) st.visitor->setBuildArena(st.region());
   // The book's language decides its typography (TypographyProfile.h): hyphenation patterns, CJK punctuation widths,
   // the CJK grid.
-  const TypographyProfile typography = TypographyProfile::forLanguage(epub->getLanguage());
-  Hyphenator::setLanguageHyphenator(typography.hyphenator);
+  const TypographyProfile typography = p.languageOverride[0] != '\0'
+                                           ? TypographyProfile::forLanguage(p.languageOverride)
+                                           : TypographyProfile::forLanguage(epub->getLanguage());
   st.visitor->setTypography(typography);
   // The section decides its writing mode at <body>, before any block is laid out (ChapterHtmlSlimParser::decideFrame).
   st.visitor->setVerticalText(p.verticalText, epub->pageProgression());
@@ -2896,7 +2905,8 @@ bool Section::isVertical() const {
 
 FlowContext Section::flowContext() const {
   const PageProgression ppd = epub->pageProgression();
-  const TypographyProfile profile = TypographyProfile::forLanguage(epub->getLanguage());
+  const TypographyProfile profile = languageOverride_.empty() ? TypographyProfile::forLanguage(epub->getLanguage())
+                                                               : TypographyProfile::forLanguage(languageOverride_);
   const bool bookRtl = FlowContext::bookIsRtl(profile.direction == TypographyProfile::Direction::RightToLeft,
                                               profile.verticalAllowed, ppd);
   return FlowContext::of(request_, isVertical(), ppd, bookRtl);

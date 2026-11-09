@@ -85,6 +85,9 @@ struct BookReaderOverrides {
   int8_t textDarknessOverride = -1;
   // 0 = off, 1 = on.
   int8_t enforceMinimumFontSizeOverride = -1;
+  // Empty follows EPUB/sidecar metadata; otherwise this book uses a BCP 47 language tag.
+  std::string languageOverride;
+
 
   // The value of `field`, -1 while the book follows the setting.
   int8_t get(Field field) const;

@@ -54,6 +54,7 @@ class BookReaderOverridesFileTest : public ::testing::Test {
     overrides.setFromStored(Field::PublisherFonts, CrossPointSettings::PUBLISHER_FONTS_ALL, numbering);
     overrides.setFromStored(Field::EnforceMinimumFontSize, 1, numbering);
     overrides.setSdFontFamilyFromStored("Literata");
+    overrides.languageOverride = "zh-Hant";
     return overrides;
   }
 
@@ -72,6 +73,18 @@ TEST_F(BookReaderOverridesFileTest, SavedSettingsReadBack) {
   EXPECT_FALSE(fs::exists(path(".tmp")));
   EXPECT_FALSE(fs::exists(path(".old")));
 }
+
+TEST_F(BookReaderOverridesFileTest, ABookCanKeepOnlyItsLanguageOverride) {
+  BookReaderOverrides languageOnly;
+  languageOnly.languageOverride = "zh-Hant";
+  ASSERT_TRUE(languageOnly.any());
+  ASSERT_TRUE(BookReaderOverridesFile::save(dir_, languageOnly));
+
+  BookReaderOverrides loaded;
+  ASSERT_TRUE(BookReaderOverridesFile::load(dir_, loaded));
+  EXPECT_EQ(loaded, languageOnly);
+}
+
 
 TEST_F(BookReaderOverridesFileTest, ASecondSaveReplacesTheFirst) {
   ASSERT_TRUE(BookReaderOverridesFile::save(dir_, someSettings()));

@@ -26,9 +26,7 @@ class LanguageHyphenator;
 // `fontId` is the caller's choice, not read from the settings: Noto Sans for a
 // Latin lookup, the reader's font for one that started on CJK text (see
 // DictionaryDefinitionActivity.h).
-// `hyphenator` is installed for the layout and the one before it put back (ScopedLanguageHyphenator): the open book's
-// language's patterns, or null for none. Only a section build installs patterns otherwise, so the definition would
-// hyphenate by the last book built.
+// `hyphenator` supplies the open book's language patterns, or null when it has none.
 bool buildDictionaryHtmlPages(GfxRenderer& renderer, const std::string& definition, int fontId, uint16_t viewportWidth,
                               uint16_t viewportHeight, const LanguageHyphenator* hyphenator,
                               std::vector<std::unique_ptr<Page>>& pagesOut);

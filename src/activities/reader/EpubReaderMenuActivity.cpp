@@ -4,6 +4,7 @@
 #include <GfxRenderer.h>
 #include <HalCapabilities.h>
 #include <I18n.h>
+#include <iterator>
 
 #include "DiagnosticScreens.h"
 #include "KOReaderCredentialStore.h"
@@ -20,6 +21,28 @@
 namespace fui = freeink::ui;
 
 namespace {
+struct BookLanguageOption {
+  const char* tag;
+  StrId label;
+};
+constexpr BookLanguageOption bookLanguages[] = {
+    {"", StrId::STR_DEFAULT_VALUE},
+    {"en", StrId::STR_LANGUAGE_ENGLISH},
+    {"fr", StrId::STR_LANGUAGE_FRENCH},
+    {"de", StrId::STR_LANGUAGE_GERMAN},
+    {"ru", StrId::STR_LANGUAGE_RUSSIAN},
+    {"es", StrId::STR_LANGUAGE_SPANISH},
+    {"it", StrId::STR_LANGUAGE_ITALIAN},
+    {"sv", StrId::STR_LANGUAGE_SWEDISH},
+    {"pl", StrId::STR_LANGUAGE_POLISH},
+    {"uk", StrId::STR_LANGUAGE_UKRAINIAN},
+    {"pt", StrId::STR_LANGUAGE_PORTUGUESE},
+    {"zh-Hans", StrId::STR_LANGUAGE_CHINESE_SIMPLIFIED},
+    {"zh-Hant", StrId::STR_LANGUAGE_CHINESE_TRADITIONAL},
+    {"ja", StrId::STR_LANGUAGE_JAPANESE},
+    {"ko", StrId::STR_LANGUAGE_KOREAN},
+};
+
 // Three-state cycle helper for overrides represented as int8_t with -1 = default.
 // Mirrors the helpers in QuickOverridesActivity.cpp; kept duplicated rather
 // than extracted so each activity stays self-contained for 16 lines of code.
@@ -81,14 +104,15 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(
     const int currentPage, const int totalPages, const int bookProgressPercent, const uint8_t currentOrientation,
     const bool hasFootnotes, const int8_t initialEmbeddedStyleOverride, const int8_t initialImageRenderingOverride,
     const int8_t initialFontFamilyOverride, const std::string& initialSdFontFamilyOverride,
-    const int8_t initialFontSizeOverride, const uint8_t initialTextDarkness, const int8_t initialBionicReadingOverride,
-    const int8_t initialGuideDotsOverride, const int8_t initialParagraphAlignmentOverride,
-    const int8_t initialTextAntiAliasingOverride, const int8_t initialHyphenationOverride,
-    const int8_t initialFontSizeNormalizationOverride, const int8_t initialInlineFootnotePreviewsOverride,
-    const int8_t initialLineSpacingOverride, const int8_t initialVerticalTextOverride,
-    const int8_t initialPublisherFontsOverride, const bool verticalAllowed, const bool hasStarredPages,
-    const bool isCurrentPageStarred, const bool hasPrintedPages,
-    const int8_t initialEnforceMinimumFontSizeOverride)
+    const int8_t initialFontSizeOverride, const uint8_t initialTextDarkness,
+    const int8_t initialBionicReadingOverride, const int8_t initialGuideDotsOverride,
+    const int8_t initialParagraphAlignmentOverride, const int8_t initialTextAntiAliasingOverride,
+    const int8_t initialHyphenationOverride, const int8_t initialFontSizeNormalizationOverride,
+    const int8_t initialInlineFootnotePreviewsOverride, const int8_t initialLineSpacingOverride,
+    const int8_t initialVerticalTextOverride, const int8_t initialPublisherFontsOverride, const bool verticalAllowed,
+    const bool hasStarredPages, const bool isCurrentPageStarred, const bool hasPrintedPages,
+    const int8_t initialEnforceMinimumFontSizeOverride, const std::string& initialLanguageOverride,
+    const std::string& detectedLanguage)
     : TabbedUiListActivity("EpubReaderMenu", renderer, mappedInput),
       currentPageStarred(isCurrentPageStarred),
       pendingOrientation(currentOrientation),
@@ -110,6 +134,8 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(
       pendingVerticalTextOverride(initialVerticalTextOverride),
       pendingPublisherFontsOverride(initialPublisherFontsOverride),
       pendingEnforceMinimumFontSizeOverride(initialEnforceMinimumFontSizeOverride),
+      pendingLanguageOverride(initialLanguageOverride),
+      detectedLanguage(detectedLanguage),
       title(title),
       chapterTitle(chapterTitle),
       currentPage(currentPage),
@@ -156,6 +182,26 @@ void EpubReaderMenuActivity::buildMenuItems(bool hasFootnotes, bool hasStarredPa
   navigationItems.push_back(SettingInfo::Action(StrId::STR_DICTIONARY, SettingAction::None));
 
   auto* self = this;
+  std::vector<StrId> languageLabels;
+  languageLabels.reserve(std::size(bookLanguages));
+  for (const auto& language : bookLanguages) languageLabels.push_back(language.label);
+  settingsItems.push_back(
+      SettingInfo::DynamicEnumCtx(
+          StrId::STR_BOOK_LANGUAGE, languageLabels, self,
+          [](const void* ctx) -> uint8_t {
+            const auto& language = static_cast<const EpubReaderMenuActivity*>(ctx)->pendingLanguageOverride;
+            for (uint8_t i = 0; i < std::size(bookLanguages); ++i) {
+              if (language == bookLanguages[i].tag) return i;
+            }
+            return 0;
+          },
+          [](void* ctx, uint8_t value) {
+            if (value < std::size(bookLanguages)) {
+              static_cast<EpubReaderMenuActivity*>(ctx)->pendingLanguageOverride = bookLanguages[value].tag;
+            }
+          })
+          .withSelectorActivity());
+
   // Orientation: straightforward 0-3 cycle
   settingsItems.push_back(SettingInfo::DynamicEnumCtx(
       StrId::STR_ORIENTATION,
@@ -532,6 +578,7 @@ void EpubReaderMenuActivity::finishWithAction(MenuAction action) {
   payload.verticalTextOverride = pendingVerticalTextOverride;
   payload.publisherFontsOverride = pendingPublisherFontsOverride;
   payload.enforceMinimumFontSizeOverride = pendingEnforceMinimumFontSizeOverride;
+  payload.languageOverride = pendingLanguageOverride;
   setResult(std::move(payload));
   finish();
 }
@@ -623,6 +670,8 @@ void EpubReaderMenuActivity::onBackPressed() {
   payload.verticalTextOverride = pendingVerticalTextOverride;
   payload.publisherFontsOverride = pendingPublisherFontsOverride;
   payload.enforceMinimumFontSizeOverride = pendingEnforceMinimumFontSizeOverride;
+  payload.languageOverride = pendingLanguageOverride;
+
   result.data = std::move(payload);
   setResult(std::move(result));
   finish();
@@ -647,6 +696,10 @@ std::string EpubReaderMenuActivity::getItemValueString(int index) const {
   }
 
   if (item.type == SettingType::ENUM) {
+    if (item.nameId == StrId::STR_BOOK_LANGUAGE && pendingLanguageOverride.empty()) {
+      return std::string(tr(STR_DEFAULT_VALUE)) + " (" +
+             (detectedLanguage.empty() ? tr(STR_LANGUAGE_NOT_DETECTED) : detectedLanguage) + ")";
+    }
     if (item.nameId == StrId::STR_EMBEDDED_STYLE && pendingEmbeddedStyleOverride < 0) {
       const auto defaultEffective = (SETTINGS.embeddedStyle != 0) ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
       return std::string(tr(STR_DEFAULT_VALUE)) + " (" + defaultEffective + ")";

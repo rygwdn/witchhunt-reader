@@ -835,14 +835,16 @@ void EpubReaderActivity::onEnter() {
   // build. A pack not yet in the flash store is copied in here, once (German: about a second), under a popup. Its
   // displayBuffer() consumes any pending HALF override, so on a panel that diffs against a host frame the first page
   // is forced to HALF, as after the font-room popup in buildSection().
+  const std::string& bookLanguage =
+      bookLanguageOverride.empty() ? epub->getLanguage() : bookLanguageOverride;
   bool hyphenationPopupDrawn = false;
-  HyphenationPacks::prepareForBook(epub->getLanguage(), [this, &hyphenationPopupDrawn] {
+  HyphenationPacks::prepareForBook(bookLanguage, [this, &hyphenationPopupDrawn] {
     RenderLock lock(*this);
     GUI.drawPopup(renderer, tr(STR_PREPARING_HYPHENATION));
     hyphenationPopupDrawn = true;
   });
   if (hyphenationPopupDrawn && renderer.fastRefreshNeedsHostFrame()) forceHalfRefreshAfterPopup_ = true;
-  bookVerticalAllowed_ = TypographyProfile::forLanguage(epub->getLanguage()).verticalAllowed;
+  bookVerticalAllowed_ = TypographyProfile::forLanguage(bookLanguage).verticalAllowed;
   logReaderMemSnapshot("onEnter_after_recent_books");
 
   // Take the scaled-glyph cache now, before any page is laid out. It is never released, and
@@ -884,7 +886,7 @@ void EpubReaderActivity::onEnter() {
   // whether to download them, before its first page is laid out: the answer renders it (offerBookPacks(), from the
   // first loop()). Not a device test's book, which runs unattended.
   if (!SerialTestApi::isTestBook(epub->getPath())) {
-    pendingBookOffer_ = BookPackOffer::due(epub->getLanguage(), getEffectiveHyphenation());
+    pendingBookOffer_ = BookPackOffer::due(bookLanguage, getEffectiveHyphenation());
     if (pendingBookOffer_) {
       logReaderMemSnapshot("onEnter_ready_offer");
       return;
@@ -1686,7 +1688,12 @@ Section::BuildParams EpubReaderActivity::makeSectionBuildParams() const {
   p.viewportWidth = layout.viewportWidth;
   p.viewportHeight = layout.viewportHeight;
   p.hyphenationEnabled = getEffectiveHyphenation();
-  if (epub) p.hyphenationLayoutKey = Hyphenator::layoutKey(epub->getLanguage(), p.hyphenationEnabled);
+  if (epub) {
+    const std::string& language = bookLanguageOverride.empty() ? epub->getLanguage() : bookLanguageOverride;
+    const size_t languageBytes = std::min(language.size(), sizeof(p.languageOverride) - 1);
+    if (languageBytes != 0) memcpy(p.languageOverride, language.data(), languageBytes);
+    p.hyphenationLayoutKey = Hyphenator::layoutKey(language, p.hyphenationEnabled);
+  }
   p.widowOrphanControl = SETTINGS.widowOrphanControl != 0;
   p.fontSizeNormalization = getEffectiveFontSizeNormalization();
   p.enforceMinimumFontSize = getEffectiveMinimumFontSize();
@@ -3348,7 +3355,10 @@ void EpubReaderActivity::openDictionary() {
       // The book's patterns, as its section build installs them: a styled definition hyphenates by them.
       std::make_unique<DictionaryWordSelectActivity>(renderer, mappedInput, std::move(page), effectiveFontId,
                                                      layout.marginLeft, layout.marginTop,
-                                                     TypographyProfile::forLanguage(epub->getLanguage()).hyphenator),
+                                                     TypographyProfile::forLanguage(
+                                                         bookLanguageOverride.empty() ? epub->getLanguage()
+                                                                                      : bookLanguageOverride)
+                                                         .hyphenator),
       [this](const ActivityResult& result) {
         resumeBackgroundWork();
         // A long Confirm on a word searches the book for it.
@@ -3867,6 +3877,7 @@ BookReaderOverrides EpubReaderActivity::bookOverrides() const {
   overrides.extraParagraphSpacingOverride = bookExtraParagraphSpacingOverride;
   overrides.textDarknessOverride = bookTextDarknessOverride;
   overrides.enforceMinimumFontSizeOverride = bookEnforceMinimumFontSizeOverride;
+  overrides.languageOverride = bookLanguageOverride;
   return overrides;
 }
 
@@ -4192,10 +4203,10 @@ uint8_t EpubReaderActivity::getEffectiveParagraphAlignment() const {
   return SETTINGS.paragraphAlignment;
 }
 
-LineSpacing EpubReaderActivity::lineSpacingForBook(const uint8_t step, const Epub& epub, const int fontId,
+LineSpacing EpubReaderActivity::lineSpacingForBook(const uint8_t step, const std::string& language, const int fontId,
                                                    const uint8_t pointSize, const GfxRenderer& renderer) {
   LineSpacingScale scale = LineSpacingScale::Font;
-  if (TypographyProfile::forLanguage(epub.getLanguage()).cjkRepertoire) {
+  if (TypographyProfile::forLanguage(language).cjkRepertoire) {
     scale = LineSpacingScale::CjkPitch;
   } else if (fontId == CrossPointSettings::getBuiltinReaderFontIdForPoints(CrossPointSettings::NOTOSANS, pointSize)) {
     scale = LineSpacingScale::BuiltinNotoSans;
@@ -4221,7 +4232,9 @@ LineSpacing EpubReaderActivity::getEffectiveLineSpacing() const {
   const uint8_t pointSize =
       (bookFontSizeOverride >= 0) ? static_cast<uint8_t>(bookFontSizeOverride) : SETTINGS.fontPointSize;
   if (!epub) return lineSpacingFor(getEffectiveLineSpacingStep(), LineSpacingScale::Font, pointSize, 0);
-  return lineSpacingForBook(getEffectiveLineSpacingStep(), *epub, getEffectiveReaderFontId(), pointSize, renderer);
+  return lineSpacingForBook(getEffectiveLineSpacingStep(),
+                            bookLanguageOverride.empty() ? epub->getLanguage() : bookLanguageOverride,
+                            getEffectiveReaderFontId(), pointSize, renderer);
 }
 
 int EpubReaderActivity::getEffectiveReaderFontId() const { return resolveReaderFont(nullptr); }
@@ -5208,7 +5221,8 @@ bool EpubReaderActivity::heapAllowsInPlaceBuild(const bool embeddedStyle, const 
   InPlaceBuildGate::Request request;
   request.embeddedStyle = embeddedStyle;
   request.inflatedSize = inflatedSize;
-  const TypographyProfile profile = TypographyProfile::forLanguage(epub->getLanguage());
+  const std::string& language = bookLanguageOverride.empty() ? epub->getLanguage() : bookLanguageOverride;
+  const TypographyProfile profile = TypographyProfile::forLanguage(language);
   request.cjkRepertoire = profile.cjkRepertoire;
   request.shapedScript = profile.shapedScript;
   request.trueTypeSet = sdFontSystem.ttfLoaded();
@@ -8880,8 +8894,9 @@ bool EpubReaderActivity::drawCurrentPageToBuffer(const std::string& filePath, Gf
   }
   const uint8_t effectiveLineSpacingStep =
       saved.lineSpacingOverride >= 0 ? static_cast<uint8_t>(saved.lineSpacingOverride) : SETTINGS.lineSpacing;
+  const std::string& layoutLanguage = saved.languageOverride.empty() ? epub->getLanguage() : saved.languageOverride;
   const LineSpacing lineSpacing =
-      lineSpacingForBook(effectiveLineSpacingStep, *epub, effectiveFontId, effectiveFontSize, renderer);
+      lineSpacingForBook(effectiveLineSpacingStep, layoutLanguage, effectiveFontId, effectiveFontSize, renderer);
   auto section = std::make_unique<Section>(epub, spineIndex, renderer);
   Section::BuildParams p;
   p.fontId = effectiveFontId;
@@ -8895,14 +8910,18 @@ bool EpubReaderActivity::drawCurrentPageToBuffer(const std::string& filePath, Gf
   p.viewportWidth = viewportWidth;
   p.viewportHeight = viewportHeight;
   p.hyphenationEnabled = effectiveHyphenation;
-  p.hyphenationLayoutKey = Hyphenator::layoutKey(epub->getLanguage(), p.hyphenationEnabled);
+  const size_t languageOverrideBytes = std::min(layoutLanguage.size(), sizeof(p.languageOverride) - 1);
+  if (languageOverrideBytes != 0) {
+    memcpy(p.languageOverride, layoutLanguage.data(), languageOverrideBytes);
+  }
+  p.hyphenationLayoutKey = Hyphenator::layoutKey(layoutLanguage, p.hyphenationEnabled);
   p.widowOrphanControl = SETTINGS.widowOrphanControl != 0;
   p.fontSizeNormalization = effectiveFontSizeNormalization;
   p.embeddedStyle = effectiveEmbeddedStyle;
   p.bionicReadingEnabled = effectiveBionicReading;
   p.inlineFootnotePreviews = effectiveInlineFootnotePreviews;
   p.verticalText = FlowContext::requestFor(static_cast<VerticalText>(SETTINGS.verticalText), saved.verticalTextOverride,
-                                           TypographyProfile::forLanguage(epub->getLanguage()).verticalAllowed);
+                                           TypographyProfile::forLanguage(layoutLanguage).verticalAllowed);
   p.imageRendering = ReaderImageMode::forLayout(effectiveImageRendering);
   p.fontSizeLadder = buildReaderFontSizeLadder(effectiveFontId);
   // On the heap: about 0.5 KB with the book's accent families, too much for this frame under a section build.
@@ -9002,12 +9021,27 @@ void EpubReaderActivity::openReaderMenu() {
           bookTextAntiAliasingOverride, bookHyphenationOverride, bookFontSizeNormalizationOverride,
           bookInlineFootnotePreviewsOverride, bookLineSpacingOverride, bookVerticalTextOverride,
           bookPublisherFontsOverride, bookVerticalAllowed_, !bookmarkStore.isEmpty(), isCurrentPageStarred,
-          hasPrintedPages, bookEnforceMinimumFontSizeOverride),
+          hasPrintedPages, bookEnforceMinimumFontSizeOverride, bookLanguageOverride, epub->getLanguage()),
       [this](const ActivityResult& result) {
         const auto& menu = std::get<MenuResult>(result.data);
         applyOrientation(menu.orientation);
         applyTextDarkness(menu.textDarkness);
         toggleAutoPageTurn(menu.autoTurnSeconds);
+        if (menu.languageOverride != bookLanguageOverride) {
+          bookLanguageOverride = menu.languageOverride;
+          bookVerticalAllowed_ =
+              TypographyProfile::forLanguage(bookLanguageOverride.empty() ? epub->getLanguage() : bookLanguageOverride)
+                  .verticalAllowed;
+          {
+            RenderLock lock(*this);
+            resetBackgroundBuild();
+            resetSectionKeepingPosition();
+          }
+          if (!RECENT_BOOKS.setReaderOverrides(epub->getPath(), bookOverrides())) {
+            LOG_ERR("ERS", "Could not save the book language override for %s; it lasts until the reader restarts",
+                    epub->getPath().c_str());
+          }
+        }
         if (applyBookReaderOverrides(
                 menu.embeddedStyleOverride, menu.imageRenderingOverride, menu.fontFamilyOverride,
                 menu.sdFontFamilyOverride, menu.fontSizeOverride, menu.bionicReadingOverride,
@@ -9642,7 +9676,7 @@ bool EpubReaderActivity::hasOwnLayout() const {
         bookFontFamilyOverride, bookPublisherFontsOverride, bookEnforceMinimumFontSizeOverride}) {
     if (own >= 0) return true;
   }
-  return !bookSdFontFamilyOverride.empty();
+  return !bookSdFontFamilyOverride.empty() || !bookLanguageOverride.empty();
 }
 
 void EpubReaderActivity::setBookOverrides(const BookReaderOverrides& overrides) {
@@ -9665,6 +9699,7 @@ void EpubReaderActivity::setBookOverrides(const BookReaderOverrides& overrides) 
   bookExtraParagraphSpacingOverride = overrides.extraParagraphSpacingOverride;
   bookTextDarknessOverride = overrides.textDarknessOverride;
   bookEnforceMinimumFontSizeOverride = overrides.enforceMinimumFontSizeOverride;
+  bookLanguageOverride = overrides.languageOverride;
 }
 
 bool EpubReaderActivity::applyReaderLayout(const ReaderLayoutValues& values, const bool thisBookOnly) {
