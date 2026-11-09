@@ -258,8 +258,9 @@ bool SdCardFontManager::loadTtfFamilies(const SdCardFontFamilyInfo* const* famil
 }
 
 bool SdCardFontManager::openTtfFamiliesReadOnly(const SdCardFontFamilyInfo* const* families, const uint8_t count,
-                                                GfxRenderer& renderer, const uint8_t targetPtSize) {
-  return loadTtf(families, count, renderer, targetPtSize, {}, TtfChoice::ExactlyThese, count);
+                                                GfxRenderer& renderer, const uint8_t targetPtSize,
+                                                const uint8_t globalFamilies) {
+  return loadTtf(families, count, renderer, targetPtSize, {}, TtfChoice::ExactlyThese, globalFamilies);
 }
 
 bool SdCardFontManager::loadTtf(const SdCardFontFamilyInfo* const* families, uint8_t count, GfxRenderer& renderer,
@@ -297,6 +298,7 @@ bool SdCardFontManager::loadTtfIn(const SdCardFontFamilyInfo* const* families, c
   if (global < count) {
     if (!ttfRam_.begin(kRamStoreBytes)) {
       LOG_ERR("SDMGR", "No PSRAM for the book's font store");
+      forNow = true;  // allocation pressure is not a reason to replace the flash family set
       return false;
     }
   } else {
@@ -348,7 +350,7 @@ bool SdCardFontManager::loadTtfIn(const SdCardFontFamilyInfo* const* families, c
       cachePath = ramCachePath(*families[partition], cacheKey);
       ramfontcache::restoreFile(*ttfRam_.device(), cacheKey, cachePath.c_str());
       ramSet = loadSet(*ttfRam_.device(), opened->sources + partition, opened->identities + partition, inRam,
-                       onColdLoad, TtfFontSet::Install::IfNeeded, &ramForNow);
+                       onColdLoad, install, &ramForNow);
     } else {
       ramSet.reset();
     }

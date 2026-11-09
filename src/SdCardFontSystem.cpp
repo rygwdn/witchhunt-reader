@@ -560,7 +560,10 @@ bool SdCardFontSystem::openReadOnly(GfxRenderer& renderer, const char* const* fa
     if (family && family->ttf()) families[found++] = family;
   }
   if (found == 0 || families[0] != findFamily(familyNames[0])) return false;
-  return manager_.openTtfFamiliesReadOnly(families, found, renderer, sizeListFor(familyNames[0]).snap(pointSize));
+  const uint8_t globalCount = bookFamilyName()[0] == '\0' &&
+                                      std::strcmp(familyNames[0], SETTINGS.sdFontFamilyName) == 0 ? 1 : 0;
+  return manager_.openTtfFamiliesReadOnly(families, found, renderer, sizeListFor(familyNames[0]).snap(pointSize),
+                                         globalCount);
 }
 
 void SdCardFontSystem::selectLanguageFamily(const char* family) {

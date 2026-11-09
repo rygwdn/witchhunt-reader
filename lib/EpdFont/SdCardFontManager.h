@@ -80,7 +80,7 @@ class SdCardFontManager {
                        uint8_t targetPtSize, const std::function<void()>& onColdLoad = {},
                        uint8_t globalFamilies = kMaxTtfFamilies);
   bool openTtfFamiliesReadOnly(const SdCardFontFamilyInfo* const* families, uint8_t count, GfxRenderer& renderer,
-                               uint8_t targetPtSize);
+                               uint8_t targetPtSize, uint8_t globalFamilies);
   // True when the TTF families last loaded were asked for as these, in this order, from the same files: a book's
   // family is told from another book's of the same name by its files (SdCardFontFamilyInfo::filesKey).
   bool ttfFamiliesLoaded(const SdCardFontFamilyInfo* const* families, uint8_t count) const;
