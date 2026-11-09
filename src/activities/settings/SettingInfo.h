@@ -78,6 +78,7 @@ enum class SettingAction : uint8_t {
   ScreenRepair,
   CheckForUpdates,
   SdFirmwareUpdate,
+  CustomFirmwareUpdate,
   AllFiles,
   Language,
   KeyboardLayouts,

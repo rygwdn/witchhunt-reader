@@ -68,6 +68,8 @@ std::unique_ptr<Activity> createActivityForAction(SettingAction action, GfxRende
       return std::make_unique<OtaUpdateActivity>(renderer, mappedInput);
     case SettingAction::SdFirmwareUpdate:
       return std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput);
+    case SettingAction::CustomFirmwareUpdate:
+      return std::make_unique<OtaUpdateActivity>(renderer, mappedInput, true);
     case SettingAction::AllFiles:
       return std::make_unique<FileBrowserActivity>(renderer, mappedInput, "/", std::string{},
                                                    FileBrowserActivity::Mode::AllFiles);
