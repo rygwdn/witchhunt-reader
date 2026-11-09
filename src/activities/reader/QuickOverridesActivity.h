@@ -22,7 +22,7 @@ class QuickOverridesActivity final : public MenuListActivity {
                          int8_t initialHyphenationOverride, int8_t initialFontSizeNormalizationOverride,
                          int8_t initialInlineFootnotePreviewsOverride, int8_t initialLineSpacingOverride,
                          int8_t initialVerticalTextOverride, int8_t initialPublisherFontsOverride,
-                         bool verticalAllowed);
+                         int8_t initialEnforceMinimumFontSizeOverride, bool verticalAllowed);
 
   void onEnter() override;
   void render(RenderLock&&) override;
@@ -52,4 +52,5 @@ class QuickOverridesActivity final : public MenuListActivity {
   int8_t pendingLineSpacingOverride = -1;
   int8_t pendingVerticalTextOverride = -1;
   int8_t pendingPublisherFontsOverride = -1;
+  int8_t pendingEnforceMinimumFontSizeOverride = -1;
 };

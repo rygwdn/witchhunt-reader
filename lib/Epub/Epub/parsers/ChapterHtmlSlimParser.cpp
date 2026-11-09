@@ -745,6 +745,9 @@ void ChapterHtmlSlimParser::updateEffectiveInlineStyle() {
   if (sizePct >= 100 - deadZone && sizePct <= 100 + deadZone) {
     sizePct = 100;
   }
+  if (enforceMinimumFontSize && sizePct < 100 && !effectiveSup && !effectiveSub) {
+    sizePct = 100;
+  }
   effectiveSizePct = static_cast<uint8_t>(
       std::min<int>(std::max<int>(sizePct, ParsedText::MIN_WORD_SIZE_PCT), ParsedText::MAX_WORD_SIZE_PCT));
 }
@@ -6019,7 +6022,10 @@ void ChapterHtmlSlimParser::resolveBlockFont(BlockStyle& bs) {
   if (bs.headingFontId != 0) return;
   const uint8_t slot =
       blockFamilyState_ == 0 ? 0 : fontFamilySlot(blockFamilyState_ == 1 ? blockFirstFamily_ : blockOwnFamily_);
-  const TextScale size = bs.fontSizeMultiplier;
+  // The accessibility floor: never below the body size when the reader set one (a census build
+  // keeps the book's own sizes: the floor would skew the body-size statistics it exists to measure).
+  const TextScale size = enforceMinimumFontSize && bs.fontSizeMultiplier < TextScale() ? TextScale()
+                                                                                     : bs.fontSizeMultiplier;
   const FontSizeLadder::Resolved r = resolveFamilyFont(fontFamily(slot), size);
   bs.headingFontId = r.fontId;
   bs.fontSizeMultiplier = r.residual;

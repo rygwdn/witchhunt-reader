@@ -735,6 +735,7 @@ class EpubReaderActivity final : public Activity {
   int8_t bookTextAntiAliasingOverride = -1;
   int8_t bookHyphenationOverride = -1;
   int8_t bookFontSizeNormalizationOverride = -1;
+  int8_t bookEnforceMinimumFontSizeOverride = -1;
   int8_t bookGuideDotsOverride = -1;
   int8_t bookInlineFootnotePreviewsOverride = -1;
   int8_t bookLineSpacingOverride = -1;
@@ -1263,10 +1264,10 @@ class EpubReaderActivity final : public Activity {
   bool applyBookReaderOverrides(int8_t embeddedStyleOverride, int8_t imageRenderingOverride, int8_t fontFamilyOverride,
                                 const std::string& sdFontFamilyOverride, int8_t fontSizeOverride,
                                 int8_t bionicReadingOverride, int8_t paragraphAlignmentOverride,
-                                int8_t textAntiAliasingOverride, int8_t hyphenationOverride,
                                 int8_t fontSizeNormalizationOverride, int8_t guideDotsOverride,
                                 int8_t inlineFootnotePreviewsOverride, int8_t lineSpacingOverride,
-                                int8_t verticalTextOverride, int8_t publisherFontsOverride);
+                                int8_t verticalTextOverride, int8_t publisherFontsOverride,
+                                int8_t enforceMinimumFontSizeOverride);
   // The book's own settings as this reader holds them (the book*Override members).
   BookReaderOverrides bookOverrides() const;
   void openReaderMenu();
@@ -1411,6 +1412,7 @@ class EpubReaderActivity final : public Activity {
   bool picturesGoOutInGray() const;
   bool getEffectiveHyphenation() const;
   bool getEffectiveFontSizeNormalization() const;
+  bool getEffectiveMinimumFontSize() const;
   bool getEffectiveGuideDots() const;
   bool getEffectiveInlineFootnotePreviews() const;
   int getEffectiveReaderFontId() const;

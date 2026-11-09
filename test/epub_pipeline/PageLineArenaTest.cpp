@@ -85,7 +85,7 @@ Laid layOutLent(const std::string& body, std::vector<uint8_t>& region, EpubImage
     ChapterHtmlSlimParser parser(
         /*epub=*/nullptr, renderer, /*fontId=*/1, /*lineCompression=*/TextScale(), /*extraParagraphSpacing=*/false,
         /*paragraphAlignment=*/0, /*viewportWidth=*/480, /*viewportHeight=*/pageHeight, /*hyphenationEnabled=*/false,
-        /*fontSizeNormalization=*/false, /*bionicReadingEnabled=*/false,
+        /*fontSizeNormalization=*/false, /*enforceMinimumFontSize=*/false, /*bionicReadingEnabled=*/false,
         [&laid, &region, begin](std::unique_ptr<Page> page) {
           ++laid.pages;
           size_t lowest = SIZE_MAX;

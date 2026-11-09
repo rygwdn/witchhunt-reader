@@ -862,7 +862,7 @@ constexpr OverrideKey kRecentBookOverrideKeys[] = {
     {Field::PublisherFonts, "publisherFontsOverride"},
 };
 static_assert(std::size(kRecentBookOverrideKeys) == BookReaderOverrides::kLegacyFieldCount,
-              "every override recent.json carried has its key; later ones live only in overrides.bin");
+              "every original recent.json override key is mapped; later fields live only in overrides.bin");
 }  // namespace
 
 RecentBooksLoad JsonSettingsIO::loadRecentBooks(std::vector<LegacyRecentBook>& out, const char* json) {
@@ -916,6 +916,7 @@ RecentBooksLoad JsonSettingsIO::loadRecentBooks(std::vector<LegacyRecentBook>& o
     for (const OverrideKey& entry : kRecentBookOverrideKeys) {
       row.overrides.setFromStored(entry.field, obj[entry.key] | -1, numbering);
     }
+    row.overrides.setFromStored(Field::EnforceMinimumFontSize, obj["enforceMinimumFontSizeOverride"] | -1, numbering);
     out.push_back(std::move(row));
   }
 

@@ -25,7 +25,8 @@ QuickOverridesActivity::QuickOverridesActivity(
     const int8_t initialParagraphAlignmentOverride, const int8_t initialTextAntiAliasingOverride,
     const int8_t initialHyphenationOverride, const int8_t initialFontSizeNormalizationOverride,
     const int8_t initialInlineFootnotePreviewsOverride, const int8_t initialLineSpacingOverride,
-    const int8_t initialVerticalTextOverride, const int8_t initialPublisherFontsOverride, const bool verticalAllowed)
+    const int8_t initialVerticalTextOverride, const int8_t initialPublisherFontsOverride,
+    const int8_t initialEnforceMinimumFontSizeOverride, const bool verticalAllowed)
     : MenuListActivity("QuickOverrides", renderer, mappedInput),
       pendingEmbeddedStyleOverride(initialEmbeddedStyleOverride),
       pendingImageRenderingOverride(initialImageRenderingOverride),
@@ -41,7 +42,8 @@ QuickOverridesActivity::QuickOverridesActivity(
       pendingInlineFootnotePreviewsOverride(initialInlineFootnotePreviewsOverride),
       pendingLineSpacingOverride(initialLineSpacingOverride),
       pendingVerticalTextOverride(initialVerticalTextOverride),
-      pendingPublisherFontsOverride(initialPublisherFontsOverride) {
+      pendingPublisherFontsOverride(initialPublisherFontsOverride),
+      pendingEnforceMinimumFontSizeOverride(initialEnforceMinimumFontSizeOverride) {
   buildMenuItems(verticalAllowed);
 }
 
@@ -263,6 +265,16 @@ void QuickOverridesActivity::buildMenuItems(const bool verticalAllowed) {
       [](void* ctx, uint8_t v) {
         static_cast<QuickOverridesActivity*>(ctx)->pendingFontSizeNormalizationOverride = threeStateOverrideFromSlot(v);
       }));
+  menuItems.push_back(SettingInfo::DynamicEnumCtx(
+      StrId::STR_ENFORCE_MIN_FONT_SIZE, {StrId::STR_DEFAULT_VALUE, StrId::STR_STATE_ON, StrId::STR_STATE_OFF}, self,
+      [](const void* ctx) -> uint8_t {
+        return threeStateSlotFromOverride(
+            static_cast<const QuickOverridesActivity*>(ctx)->pendingEnforceMinimumFontSizeOverride);
+      },
+      [](void* ctx, uint8_t v) {
+        static_cast<QuickOverridesActivity*>(ctx)->pendingEnforceMinimumFontSizeOverride =
+            threeStateOverrideFromSlot(v);
+      }));
 
   menuItems.push_back(SettingInfo::DynamicEnumCtx(
       StrId::STR_INLINE_FOOTNOTE_PREVIEWS, {StrId::STR_DEFAULT_VALUE, StrId::STR_STATE_ON, StrId::STR_STATE_OFF}, self,
@@ -313,6 +325,7 @@ void QuickOverridesActivity::finishWithResult(bool cancelled) {
   payload.lineSpacingOverride = pendingLineSpacingOverride;
   payload.verticalTextOverride = pendingVerticalTextOverride;
   payload.publisherFontsOverride = pendingPublisherFontsOverride;
+  payload.enforceMinimumFontSizeOverride = pendingEnforceMinimumFontSizeOverride;
   result.data = std::move(payload);
   setResult(std::move(result));
   finish();

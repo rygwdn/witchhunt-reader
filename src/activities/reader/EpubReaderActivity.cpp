@@ -1689,6 +1689,7 @@ Section::BuildParams EpubReaderActivity::makeSectionBuildParams() const {
   if (epub) p.hyphenationLayoutKey = Hyphenator::layoutKey(epub->getLanguage(), p.hyphenationEnabled);
   p.widowOrphanControl = SETTINGS.widowOrphanControl != 0;
   p.fontSizeNormalization = getEffectiveFontSizeNormalization();
+  p.enforceMinimumFontSize = getEffectiveMinimumFontSize();
   p.embeddedStyle = lastRenderStats.embeddedStyle;
   if (p.fontSizeNormalization && p.embeddedStyle) {
     p.bodySizePct = bookBodySizePct_;
@@ -3842,7 +3843,7 @@ void EpubReaderActivity::applyBookReaderOverrides(const int8_t embeddedStyleOver
                            fontSizeOverride, bionicReadingOverride, paragraphAlignmentOverride,
                            bookTextAntiAliasingOverride, bookHyphenationOverride, bookFontSizeNormalizationOverride,
                            bookGuideDotsOverride, bookInlineFootnotePreviewsOverride, bookLineSpacingOverride,
-                           bookVerticalTextOverride, bookPublisherFontsOverride);
+                           bookVerticalTextOverride, bookPublisherFontsOverride, bookEnforceMinimumFontSizeOverride);
 }
 
 BookReaderOverrides EpubReaderActivity::bookOverrides() const {
@@ -3865,6 +3866,7 @@ BookReaderOverrides EpubReaderActivity::bookOverrides() const {
   overrides.marginHorizontalOverride = bookMarginHorizontalOverride;
   overrides.extraParagraphSpacingOverride = bookExtraParagraphSpacingOverride;
   overrides.textDarknessOverride = bookTextDarknessOverride;
+  overrides.enforceMinimumFontSizeOverride = bookEnforceMinimumFontSizeOverride;
   return overrides;
 }
 
@@ -3874,7 +3876,7 @@ bool EpubReaderActivity::applyBookReaderOverrides(
     const int8_t paragraphAlignmentOverride, const int8_t textAntiAliasingOverride, const int8_t hyphenationOverride,
     const int8_t fontSizeNormalizationOverride, const int8_t guideDotsOverride,
     const int8_t inlineFootnotePreviewsOverride, const int8_t lineSpacingOverride, const int8_t verticalTextOverride,
-    const int8_t publisherFontsOverride) {
+    const int8_t publisherFontsOverride, const int8_t enforceMinimumFontSizeOverride) {
   if (!epub) {
     return false;
   }
@@ -3904,6 +3906,7 @@ bool EpubReaderActivity::applyBookReaderOverrides(
       bookParagraphAlignmentOverride == paragraphAlignmentOverride &&
       bookTextAntiAliasingOverride == textAntiAliasingOverride && bookHyphenationOverride == hyphenationOverride &&
       bookFontSizeNormalizationOverride == fontSizeNormalizationOverride &&
+      bookEnforceMinimumFontSizeOverride == enforceMinimumFontSizeOverride &&
       bookInlineFootnotePreviewsOverride == inlineFootnotePreviewsOverride &&
       bookLineSpacingOverride == lineSpacingOverride && bookVerticalTextOverride == verticalTextOverride &&
       bookPublisherFontsOverride == publisherFontsOverride;
@@ -3923,6 +3926,7 @@ bool EpubReaderActivity::applyBookReaderOverrides(
   bookTextAntiAliasingOverride = textAntiAliasingOverride;
   bookHyphenationOverride = hyphenationOverride;
   bookFontSizeNormalizationOverride = fontSizeNormalizationOverride;
+  bookEnforceMinimumFontSizeOverride = enforceMinimumFontSizeOverride;
   bookGuideDotsOverride = guideDotsOverride;
   bookInlineFootnotePreviewsOverride = inlineFootnotePreviewsOverride;
   bookLineSpacingOverride = lineSpacingOverride;
@@ -4159,6 +4163,12 @@ bool EpubReaderActivity::getEffectiveFontSizeNormalization() const {
     return bookFontSizeNormalizationOverride != 0;
   }
   return SETTINGS.fontSizeNormalization != 0;
+}
+bool EpubReaderActivity::getEffectiveMinimumFontSize() const {
+  if (bookEnforceMinimumFontSizeOverride >= 0) {
+    return bookEnforceMinimumFontSizeOverride != 0;
+  }
+  return SETTINGS.enforceMinimumFontSize != 0;
 }
 
 bool EpubReaderActivity::getEffectiveGuideDots() const {
@@ -8934,9 +8944,9 @@ void EpubReaderActivity::openQuickOverrides() {
       std::make_unique<QuickOverridesActivity>(
           renderer, mappedInput, bookEmbeddedStyleOverride, bookImageRenderingOverride, bookFontFamilyOverride,
           bookSdFontFamilyOverride, bookFontSizeOverride, bookBionicReadingOverride, bookGuideDotsOverride,
-          bookParagraphAlignmentOverride, bookTextAntiAliasingOverride, bookHyphenationOverride,
           bookFontSizeNormalizationOverride, bookInlineFootnotePreviewsOverride, bookLineSpacingOverride,
-          bookVerticalTextOverride, bookPublisherFontsOverride, bookVerticalAllowed_),
+          bookVerticalTextOverride, bookPublisherFontsOverride, bookEnforceMinimumFontSizeOverride,
+          bookVerticalAllowed_),
       [this](const ActivityResult& result) {
         const auto& menu = std::get<MenuResult>(result.data);
         applyBookReaderOverrides(menu.embeddedStyleOverride, menu.imageRenderingOverride, menu.fontFamilyOverride,
@@ -8944,7 +8954,8 @@ void EpubReaderActivity::openQuickOverrides() {
                                  menu.paragraphAlignmentOverride, menu.textAntiAliasingOverride,
                                  menu.hyphenationOverride, menu.fontSizeNormalizationOverride, menu.guideDotsOverride,
                                  menu.inlineFootnotePreviewsOverride, menu.lineSpacingOverride,
-                                 menu.verticalTextOverride, menu.publisherFontsOverride);
+                                 menu.verticalTextOverride, menu.publisherFontsOverride,
+                                 menu.enforceMinimumFontSizeOverride);
       });
 }
 
@@ -8990,7 +9001,7 @@ void EpubReaderActivity::openReaderMenu() {
           bookTextAntiAliasingOverride, bookHyphenationOverride, bookFontSizeNormalizationOverride,
           bookInlineFootnotePreviewsOverride, bookLineSpacingOverride, bookVerticalTextOverride,
           bookPublisherFontsOverride, bookVerticalAllowed_, !bookmarkStore.isEmpty(), isCurrentPageStarred,
-          hasPrintedPages),
+          hasPrintedPages, bookEnforceMinimumFontSizeOverride),
       [this](const ActivityResult& result) {
         const auto& menu = std::get<MenuResult>(result.data);
         applyOrientation(menu.orientation);
@@ -9001,7 +9012,8 @@ void EpubReaderActivity::openReaderMenu() {
                 menu.sdFontFamilyOverride, menu.fontSizeOverride, menu.bionicReadingOverride,
                 menu.paragraphAlignmentOverride, menu.textAntiAliasingOverride, menu.hyphenationOverride,
                 menu.fontSizeNormalizationOverride, menu.guideDotsOverride, menu.inlineFootnotePreviewsOverride,
-                menu.lineSpacingOverride, menu.verticalTextOverride, menu.publisherFontsOverride)) {
+                menu.lineSpacingOverride, menu.verticalTextOverride, menu.publisherFontsOverride,
+                menu.enforceMinimumFontSizeOverride)) {
           return;  // the book reopens: an action picked in the same visit goes with this reader
         }
         if (!result.isCancelled) {
@@ -9626,7 +9638,7 @@ bool EpubReaderActivity::hasOwnLayout() const {
   for (const int8_t own :
        {bookFontSizeOverride, bookLineSpacingOverride, bookMarginHorizontalOverride, bookExtraParagraphSpacingOverride,
         bookParagraphAlignmentOverride, bookHyphenationOverride, bookTextDarknessOverride, bookEmbeddedStyleOverride,
-        bookFontFamilyOverride, bookPublisherFontsOverride}) {
+        bookFontFamilyOverride, bookPublisherFontsOverride, bookEnforceMinimumFontSizeOverride}) {
     if (own >= 0) return true;
   }
   return !bookSdFontFamilyOverride.empty();
@@ -9651,6 +9663,7 @@ void EpubReaderActivity::setBookOverrides(const BookReaderOverrides& overrides) 
   bookMarginHorizontalOverride = overrides.marginHorizontalOverride;
   bookExtraParagraphSpacingOverride = overrides.extraParagraphSpacingOverride;
   bookTextDarknessOverride = overrides.textDarknessOverride;
+  bookEnforceMinimumFontSizeOverride = overrides.enforceMinimumFontSizeOverride;
 }
 
 bool EpubReaderActivity::applyReaderLayout(const ReaderLayoutValues& values, const bool thisBookOnly) {

@@ -52,6 +52,7 @@ class BookReaderOverridesFileTest : public ::testing::Test {
     overrides.setFromStored(Field::LineSpacing, static_cast<int>(LineSpacingStep::Pct120), numbering);
     overrides.setFromStored(Field::Hyphenation, 0, numbering);
     overrides.setFromStored(Field::PublisherFonts, CrossPointSettings::PUBLISHER_FONTS_ALL, numbering);
+    overrides.setFromStored(Field::EnforceMinimumFontSize, 1, numbering);
     overrides.setSdFontFamilyFromStored("Literata");
     return overrides;
   }

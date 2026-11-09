@@ -49,6 +49,7 @@ TEST(BookReaderOverrides, ValuesAFieldCannotHaveFollowTheSetting) {
   overrides.setFromStored(Field::PublisherFonts, -7, kCurrent);
   overrides.setFromStored(Field::FontSize, 0, kCurrent);
   overrides.setFromStored(Field::LineSpacing, 200, kCurrent);
+  overrides.setFromStored(Field::EnforceMinimumFontSize, 2, kCurrent);
   EXPECT_FALSE(overrides.any());
 }
 

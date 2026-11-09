@@ -698,6 +698,8 @@ class ChapterHtmlSlimParser final : public Print {
   // The book's body size as a factor (setBodySizePct): the sizes on the text's scale are taken relative to it
   // (normalizeFontSizeForElement). 1 when it is the reader's size, or normalization is off.
   TextScale bodyScale_;
+  // The reader's minimum text size, applied in resolveBlockFont; see enforceMinimumFontSize there.
+  bool enforceMinimumFontSize = false;
   const CssParser* cssParser;
   EpubImageManifest* imageManifest;
   bool embeddedStyle;
@@ -1653,7 +1655,8 @@ class ChapterHtmlSlimParser final : public Print {
                                  const TextScale lineCompression, const bool extraParagraphSpacing,
                                  const uint8_t paragraphAlignment, const uint16_t viewportWidth,
                                  const uint16_t viewportHeight, const bool hyphenationEnabled,
-                                 const bool fontSizeNormalization, const bool bionicReadingEnabled,
+                                 const bool fontSizeNormalization, const bool enforceMinimumFontSize,
+                                 const bool bionicReadingEnabled,
                                  const std::function<bool(std::unique_ptr<Page>)>& completePageFn,
                                  const bool embeddedStyle, const std::string& contentBase,
                                  const std::string& imageBasePath, const uint8_t imageRendering = 0,
@@ -1673,6 +1676,7 @@ class ChapterHtmlSlimParser final : public Print {
         viewportHeight(viewportHeight),
         hyphenationEnabled(hyphenationEnabled),
         fontSizeNormalization(fontSizeNormalization),
+        enforceMinimumFontSize(enforceMinimumFontSize),
         cssParser(cssParser),
         imageManifest(imageManifest),
         embeddedStyle(embeddedStyle),

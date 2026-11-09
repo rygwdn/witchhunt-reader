@@ -87,7 +87,8 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(
     const int8_t initialFontSizeNormalizationOverride, const int8_t initialInlineFootnotePreviewsOverride,
     const int8_t initialLineSpacingOverride, const int8_t initialVerticalTextOverride,
     const int8_t initialPublisherFontsOverride, const bool verticalAllowed, const bool hasStarredPages,
-    const bool isCurrentPageStarred, const bool hasPrintedPages)
+    const bool isCurrentPageStarred, const bool hasPrintedPages,
+    const int8_t initialEnforceMinimumFontSizeOverride)
     : TabbedUiListActivity("EpubReaderMenu", renderer, mappedInput),
       currentPageStarred(isCurrentPageStarred),
       pendingOrientation(currentOrientation),
@@ -108,6 +109,7 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(
       pendingLineSpacingOverride(initialLineSpacingOverride),
       pendingVerticalTextOverride(initialVerticalTextOverride),
       pendingPublisherFontsOverride(initialPublisherFontsOverride),
+      pendingEnforceMinimumFontSizeOverride(initialEnforceMinimumFontSizeOverride),
       title(title),
       chapterTitle(chapterTitle),
       currentPage(currentPage),
@@ -398,6 +400,16 @@ void EpubReaderMenuActivity::buildMenuItems(bool hasFootnotes, bool hasStarredPa
       [](void* ctx, uint8_t v) {
         static_cast<EpubReaderMenuActivity*>(ctx)->pendingFontSizeNormalizationOverride = threeStateOverrideFromSlot(v);
       }));
+  settingsItems.push_back(SettingInfo::DynamicEnumCtx(
+      StrId::STR_ENFORCE_MIN_FONT_SIZE, {StrId::STR_DEFAULT_VALUE, StrId::STR_STATE_ON, StrId::STR_STATE_OFF}, self,
+      [](const void* ctx) -> uint8_t {
+        return threeStateSlotFromOverride(
+            static_cast<const EpubReaderMenuActivity*>(ctx)->pendingEnforceMinimumFontSizeOverride);
+      },
+      [](void* ctx, uint8_t v) {
+        static_cast<EpubReaderMenuActivity*>(ctx)->pendingEnforceMinimumFontSizeOverride =
+            threeStateOverrideFromSlot(v);
+      }));
 
   settingsItems.push_back(SettingInfo::DynamicEnumCtx(
       StrId::STR_INLINE_FOOTNOTE_PREVIEWS, {StrId::STR_DEFAULT_VALUE, StrId::STR_STATE_ON, StrId::STR_STATE_OFF}, self,
@@ -519,6 +531,7 @@ void EpubReaderMenuActivity::finishWithAction(MenuAction action) {
   payload.lineSpacingOverride = pendingLineSpacingOverride;
   payload.verticalTextOverride = pendingVerticalTextOverride;
   payload.publisherFontsOverride = pendingPublisherFontsOverride;
+  payload.enforceMinimumFontSizeOverride = pendingEnforceMinimumFontSizeOverride;
   setResult(std::move(payload));
   finish();
 }
@@ -609,6 +622,7 @@ void EpubReaderMenuActivity::onBackPressed() {
   payload.lineSpacingOverride = pendingLineSpacingOverride;
   payload.verticalTextOverride = pendingVerticalTextOverride;
   payload.publisherFontsOverride = pendingPublisherFontsOverride;
+  payload.enforceMinimumFontSizeOverride = pendingEnforceMinimumFontSizeOverride;
   result.data = std::move(payload);
   setResult(std::move(result));
   finish();
@@ -687,6 +701,10 @@ std::string EpubReaderMenuActivity::getItemValueString(int index) const {
     if (item.nameId == StrId::STR_FONT_SIZE_NORMALIZATION && pendingFontSizeNormalizationOverride < 0) {
       const auto defaultEffective = (SETTINGS.fontSizeNormalization != 0) ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
       return std::string(tr(STR_DEFAULT_VALUE)) + " (" + defaultEffective + ")";
+    }
+    if (item.nameId == StrId::STR_ENFORCE_MIN_FONT_SIZE && pendingEnforceMinimumFontSizeOverride < 0) {
+      const auto effective = (SETTINGS.enforceMinimumFontSize != 0) ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
+      return std::string(tr(STR_DEFAULT_VALUE)) + " (" + effective + ")";
     }
   }
 

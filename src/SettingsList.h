@@ -308,6 +308,9 @@ inline void buildSettings(const RowSink& emit) {
   emit(SettingInfo::Toggle(StrId::STR_FONT_SIZE_NORMALIZATION, &CrossPointSettings::fontSizeNormalization,
                            "fontSizeNormalization", StrId::STR_CAT_READER)
            .withSubmenu(StrId::STR_MENU_READER_FONT));
+  emit(SettingInfo::Toggle(StrId::STR_ENFORCE_MIN_FONT_SIZE, &CrossPointSettings::enforceMinimumFontSize,
+                           "enforceMinimumFontSize", StrId::STR_CAT_READER)
+           .withSubmenu(StrId::STR_MENU_READER_FONT));
   emit(SettingInfo::Toggle(StrId::STR_TEXT_AA, &CrossPointSettings::textAntiAliasing, "textAntiAliasing",
                            StrId::STR_CAT_READER)
            .withSubmenu(StrId::STR_MENU_READER_FONT)

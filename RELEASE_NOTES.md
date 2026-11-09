@@ -875,6 +875,7 @@ Everything since 2.37. Your books have one Library screen, with tabs for Recent,
 - **Very large books open on a device that has been in use.** A book of 2,956 chapters took 75 seconds and then failed, or opened without its table of contents, unless the device had just been restarted. It now opens in about 10 seconds. A table of contents lost to a memory shortage is tried again the next time the book is opened, up to three times; it used to stay lost until the book's cache was cleared.
 - **Fix: a page after a very tall table row could be unreadable.** When a table cell taller than the screen was laid out as paragraphs instead, the next page could be saved damaged, and showed as an empty chapter on every visit (page 4 of chapter 2 of the illustrated *Alice*).
 - **KOReader interval pushes keep page turns made during an upload.** A completed upload is finalized before another starts, and turns accumulated in flight remain counted toward the next interval.
+- **Enforce Minimum Text Size** in Reader settings, or per book in the reader menu, prevents publisher text from shrinking below your chosen body size; superscripts and subscripts keep their smaller size.
 - **Fix: running short of memory while opening or drawing a page no longer restarts the device.** A page's footnotes, a chapter's page table, its contents entries and printed page numbers, and the font warm-up asked for memory in a way that restarts the device when it is refused. The page now does without them: its footnote links are not tappable, or the printed page number is left out.
 
 ### Touch

@@ -224,6 +224,7 @@ Section::BuildParams buildParams(const Profile& profile, const uint8_t bodySizeP
   p.viewportHeight = profile.viewportHeight;
   p.hyphenationEnabled = profile.hyphenationEnabled;
   p.fontSizeNormalization = profile.fontSizeNormalization;
+  p.enforceMinimumFontSize = profile.enforceMinimumFontSize;
   p.embeddedStyle = profile.embeddedStyle;
   p.bodySizePct = bodySizePct;
   p.bionicReadingEnabled = profile.bionicReadingEnabled;

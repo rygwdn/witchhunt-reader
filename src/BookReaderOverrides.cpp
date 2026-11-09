@@ -73,6 +73,8 @@ int8_t BookReaderOverrides::get(const Field field) const {
       return extraParagraphSpacingOverride;
     case Field::TextDarkness:
       return textDarknessOverride;
+    case Field::EnforceMinimumFontSize:
+      return enforceMinimumFontSizeOverride;
     case Field::Count:
       break;
   }
@@ -140,6 +142,9 @@ void BookReaderOverrides::setFromStored(const Field field, const int stored, con
       return;
     case Field::TextDarkness:
       textDarknessOverride = inRange(stored, CrossPointSettings::TEXT_DARKNESS_COUNT - 1);
+      return;
+    case Field::EnforceMinimumFontSize:
+      enforceMinimumFontSizeOverride = inRange(stored, kOnOff);
       return;
     case Field::Count:
       return;

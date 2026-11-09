@@ -565,6 +565,8 @@ class CrossPointSettings {
   // sizing renders native — both inline wrappers like <span style="font-size:0.92em"> around whole
   // paragraphs and a size stated on the block itself (p.body { font-size: 1.1em }). Default on.
   uint8_t fontSizeNormalization = 1;
+  // Floor publisher text below the selected body size for improved legibility.
+  uint8_t enforceMinimumFontSize = 0;
 
   // The reader's margins, in pixels on top of the panel's viewable insets (ReaderUtils::addReaderMargins): Top &
   // Bottom, never less than the status bar there, and Left & Right. One "screenMargin" for all four sides before; a

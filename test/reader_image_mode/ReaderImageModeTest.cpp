@@ -2,8 +2,8 @@
 //
 // Black & White is Display with the images left as the B/W pass draws them: the same layout, so the same section
 // cache, and no gray pass for the images, so the page is a text page to the one-pass AA paths, the pre-render and
-// "Refresh after image pages". The values are stored by number in settings.json and in each book's override in
-// recent.json, so the old ones must not move.
+// "Refresh after image pages". The values are stored by number in settings.json and per book in overrides.bin, so the
+// old ones must not move.
 #include <gtest/gtest.h>
 
 #include "CrossPointSettings.h"

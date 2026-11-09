@@ -300,6 +300,7 @@ class Section {
     // The book's body size is not known yet (BodySize::read gives 0): with fontSizeNormalization and embeddedStyle on,
     // the build also counts its running text by size, for bodySizeSample(). Not hashed: it changes no layout.
     bool measureBodySize = false;
+    bool enforceMinimumFontSize = false;
     bool embeddedStyle = false;
     bool bionicReadingEnabled = false;
     bool inlineFootnotePreviews = false;

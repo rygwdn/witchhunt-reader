@@ -73,7 +73,7 @@ class CarriedDocumentTest : public testing::Test {
     ChapterHtmlSlimParser parser(
         epub, renderer, /*fontId=*/1, /*lineCompression=*/TextScale(), /*extraParagraphSpacing=*/false,
         /*paragraphAlignment=*/0, kWidth, kHeight, /*hyphenationEnabled=*/false, /*fontSizeNormalization=*/false,
-        /*bionicReadingEnabled=*/false,
+        /*enforceMinimumFontSize=*/false, /*bionicReadingEnabled=*/false,
         [&run](std::unique_ptr<Page> page) {
           run.pages.push_back(std::move(page));
           return true;

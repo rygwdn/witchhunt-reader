@@ -26,15 +26,16 @@ struct BookReaderOverrides {
     LineSpacing,
     VerticalText,
     PublisherFonts,
-    // Not in recent.json, which carried the fields above before the settings moved to the book's folder: these exist
-    // only in overrides.bin.
+    // These fields were added after the original recent.json keys and live in overrides.bin.
     MarginHorizontal,
     ExtraParagraphSpacing,
     TextDarkness,
+    // The transitional recent.json format also carried this field. Append it here to preserve existing file slots.
+    EnforceMinimumFontSize,
     Count
   };
   static constexpr uint8_t kFieldCount = static_cast<uint8_t>(Field::Count);
-  // The fields recent.json carried (JsonSettingsIO's keys), the leading ones.
+  // Original recent.json fields; EnforceMinimumFontSize from its transitional format is handled separately.
   static constexpr uint8_t kLegacyFieldCount = static_cast<uint8_t>(Field::MarginHorizontal);
 
   // The numbering a stored value is in. Font sizes and line-spacing steps have been renumbered before; every file
@@ -82,6 +83,8 @@ struct BookReaderOverrides {
   int8_t extraParagraphSpacingOverride = -1;
   // CrossPointSettings::TEXT_DARKNESS.
   int8_t textDarknessOverride = -1;
+  // 0 = off, 1 = on.
+  int8_t enforceMinimumFontSizeOverride = -1;
 
   // The value of `field`, -1 while the book follows the setting.
   int8_t get(Field field) const;

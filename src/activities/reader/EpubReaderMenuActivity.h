@@ -63,7 +63,8 @@ class EpubReaderMenuActivity final : public TabbedUiListActivity {
       const int8_t initialHyphenationOverride, const int8_t initialFontSizeNormalizationOverride,
       const int8_t initialInlineFootnotePreviewsOverride, const int8_t initialLineSpacingOverride,
       const int8_t initialVerticalTextOverride, const int8_t initialPublisherFontsOverride, const bool verticalAllowed,
-      const bool hasStarredPages, const bool isCurrentPageStarred, const bool hasPrintedPages);
+      const bool hasStarredPages, const bool isCurrentPageStarred, const bool hasPrintedPages,
+      const int8_t initialEnforceMinimumFontSizeOverride);
 
   void onExit() override;
 
@@ -148,6 +149,7 @@ class EpubReaderMenuActivity final : public TabbedUiListActivity {
   int8_t pendingLineSpacingOverride = -1;
   int8_t pendingVerticalTextOverride = -1;
   int8_t pendingPublisherFontsOverride = -1;
+  int8_t pendingEnforceMinimumFontSizeOverride = -1;
 
   std::string title = "Reader Menu";
   // Empty for a place the table of contents does not name. A compact panel has no room for the line.

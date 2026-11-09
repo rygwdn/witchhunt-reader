@@ -155,7 +155,8 @@ Detected detect(const Epub& epub, GfxRenderer& renderer, const int fontId, Build
       auto parser = makeUniqueNoThrow<ChapterHtmlSlimParser>(
           std::shared_ptr<Epub>(), renderer, fontId, /*lineCompression=*/TextScale(), /*extraParagraphSpacing=*/false,
           /*paragraphAlignment=*/0, /*viewportWidth=*/480, /*viewportHeight=*/800, /*hyphenationEnabled=*/false,
-          /*fontSizeNormalization=*/true, /*bionicReadingEnabled=*/false, [](std::unique_ptr<Page>) { return true; },
+          /*fontSizeNormalization=*/true, /*enforceMinimumFontSize=*/false, /*bionicReadingEnabled=*/false,
+          [](std::unique_ptr<Page>) { return true; },
           /*embeddedStyle=*/true, /*contentBase=*/std::string(),
           /*imageBasePath=*/std::string(), /*imageRendering=*/2, std::string_view(), nullptr, css, nullptr);
       if (!parser) {

@@ -55,6 +55,7 @@ struct MenuResult {
   int8_t verticalTextOverride = -1;
   // Appended like the above: -1 = default, otherwise CrossPointSettings::PUBLISHER_FONTS.
   int8_t publisherFontsOverride = -1;
+  int8_t enforceMinimumFontSizeOverride = -1;
 };
 
 struct ChapterResult {
