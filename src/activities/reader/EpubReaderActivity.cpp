@@ -8944,6 +8944,7 @@ void EpubReaderActivity::openQuickOverrides() {
       std::make_unique<QuickOverridesActivity>(
           renderer, mappedInput, bookEmbeddedStyleOverride, bookImageRenderingOverride, bookFontFamilyOverride,
           bookSdFontFamilyOverride, bookFontSizeOverride, bookBionicReadingOverride, bookGuideDotsOverride,
+          bookParagraphAlignmentOverride, bookTextAntiAliasingOverride, bookHyphenationOverride,
           bookFontSizeNormalizationOverride, bookInlineFootnotePreviewsOverride, bookLineSpacingOverride,
           bookVerticalTextOverride, bookPublisherFontsOverride, bookEnforceMinimumFontSizeOverride,
           bookVerticalAllowed_),
