@@ -1,4 +1,5 @@
 #include "KOReaderSyncWorker.h"
+#include "BookOrbitReadingStatsSync.h"
 
 #if CROSSPOINT_KOREADER_AUTOSYNC
 
@@ -138,6 +139,9 @@ void runJob(KOReaderSyncJob& job) {
       break;
   }
   logInternalHeap("after_request");
+  if (job.kind == KOReaderSyncJob::SILENT_PUSH && job.result == KOReaderSyncClient::OK) {
+    BookOrbitReadingStatsSync::drain();
+  }
 
   if (startedRadio && radioStillOursToTearDown()) {
     WiFi.disconnect(false);

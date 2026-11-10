@@ -1,9 +1,13 @@
 add_executable(ReadingSessionTrackerTest
   ReadingSessionTrackerTest.cpp
   ${REPO_ROOT}/src/ReadingSessionTracker.cpp
+  ${REPO_ROOT}/src/BookOrbitReadingStatsOutbox.cpp
+  ${REPO_ROOT}/src/ReadingStatsSlotFile.cpp
 )
 
 target_include_directories(ReadingSessionTrackerTest PRIVATE
+  ${REPO_ROOT}/test/bookorbit_reading_stats
+  ${REPO_ROOT}/lib/KOReaderSync
   ${REPO_ROOT}/src
   ${REPO_ROOT}/test/shims
   ${REPO_ROOT}/lib/hal

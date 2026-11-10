@@ -3,6 +3,7 @@
 
 #include <optional>
 #include <string>
+#include "BookOrbitReadingStatsTypes.h"
 
 /**
  * Optional document metadata sent alongside progress uploads.
@@ -102,6 +103,9 @@ class KOReaderSyncClient {
    * @return OK on success, error code on failure
    */
   static Error updateProgress(const KOReaderProgress& progress);
+
+  // Opt-in BookOrbit session events; shares the KOReader transport and credentials.
+  static Error uploadPageStats(const BookOrbitPageStatsBook& book, std::string& response);
 
   /**
    * Keep HTTP/TLS session alive across multiple sync requests (GET/PUT).

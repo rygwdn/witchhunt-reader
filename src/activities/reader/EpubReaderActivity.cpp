@@ -599,6 +599,14 @@ uint8_t epubProgressPercentByte(const Epub& epub, const int spineIndex, const in
       epub.calculateProgress(spineIndex, ProgressPpb::of(currentPage, pageCount)));
 }
 
+uint32_t sessionLocationTick(const Epub& epub, const int spine, const int page, const int count) {
+  if (count <= 0) return 0;
+  const float progress = epub.calculateProgress(spine, static_cast<float>(page) / count);
+  if (!(progress > 0.0f)) return 0;
+  if (progress >= 1.0f) return ReadingSessionTracker::BOOKORBIT_LOCATION_TICKS;
+  return static_cast<uint32_t>(progress * ReadingSessionTracker::BOOKORBIT_LOCATION_TICKS);
+}
+
 int clampPercent(int percent) {
   if (percent < 0) {
     return 0;
@@ -863,8 +871,12 @@ void EpubReaderActivity::onEnter() {
   // accumulate going forward. A device test's book is no history (SerialTestApi::isTestBook).
   plugin_events::reader::opened(epub->getPath());
   if (const std::string& bookPath = epub->getPath(); !SerialTestApi::isTestBook(bookPath)) {
+    const std::string statsHash = SETTINGS.bookOrbitSessionStats && KOREADER_STORE.hasCredentials()
+                                      ? KOReaderDocumentId::calculate(bookPath) : std::string{};
+    const int count = section ? (section->hasActiveBuild() ? section->estimatedTotalPages() : section->pageCount) : 0;
+    const uint32_t location = section ? sessionLocationTick(*epub, currentSpineIndex, section->currentPage, count) : 0;
     globalReadingSessionTracker().begin(KOReaderDocumentId::calculateFromFilename(bookPath), epub->getTitle(),
-                                        epub->getAuthor());
+                                        epub->getAuthor(), statsHash, location);
   }
   // Bookmarks + recent-books overrides + the stats session. These are the loads a wake
   // shortcut would most plausibly skip or cache in RTC, so they get their own bucket.
@@ -4597,7 +4609,8 @@ void EpubReaderActivity::pageTurn(bool isForwardTurn) {
     preRenderedPage.ready = false;
     usePreRenderedBuffer = true;
     sessionPagesAdvanced++;
-    globalReadingSessionTracker().onPageTurn();
+    globalReadingSessionTracker().onBookPageTurn(
+        sessionLocationTick(*epub, currentSpineIndex, section->currentPage, section->pageCount));
     lastPageTurnTime = millis();
     ReaderUtils::powerPanelForTurn();
     requestUpdate();
@@ -4617,7 +4630,9 @@ void EpubReaderActivity::pageTurn(bool isForwardTurn) {
   logPageTurnWindowIfReady();
 
   sessionPagesAdvanced++;
-  globalReadingSessionTracker().onPageTurn();
+  const int statsPageCount = section ? (section->hasActiveBuild() ? section->estimatedTotalPages() : section->pageCount) : 0;
+  globalReadingSessionTracker().onBookPageTurn(
+      section ? sessionLocationTick(*epub, currentSpineIndex, section->currentPage, statsPageCount) : 0);
   // Page state advanced without using a pre-render. Drop any pre-render that was
   // scheduled for the page we just left: otherwise the coalesced render() would
   // classify as a PreRender pass and try to pre-render the *new* current page's

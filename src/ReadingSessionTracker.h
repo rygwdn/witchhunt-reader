@@ -27,15 +27,18 @@ class ReadingSessionTracker {
   // Maximum gap (millis) between two activity events that still counts toward
   // session time. Beyond this, the gap is treated as idle and dropped.
   static constexpr uint32_t MAX_IDLE_MS = 90 * 1000;
+  static constexpr uint32_t BOOKORBIT_LOCATION_TICKS = 1000000;
 
   // Start a session for `docId`. If a previous session is still open it is
   // flushed first under its own docId.
-  void begin(const std::string& docId, const std::string& title, const std::string& author);
+  void begin(const std::string& docId, const std::string& title, const std::string& author,
+             const std::string& statsHash = {}, uint32_t locationTick = 0);
 
   // Notify of any activity that should accumulate reading time. Typically
   // called from the reader's page-turn path. Safe to call before begin()
   // (no-op).
   void onPageTurn();
+  void onBookPageTurn(uint32_t locationTick);
 
   // Hears every page turn onPageTurn() is told of, whether or not a session is active: the plugin events'
   // reading time (util/PluginReaderEvents.h), installed at boot, so the tracker itself depends on nothing more.
@@ -68,7 +71,8 @@ class ReadingSessionTracker {
   const std::string& getDocId() const { return docId; }
 
  private:
-  void flushIdleSinceLastActivity();
+  uint32_t flushIdleSinceLastActivity();
+  void recordBookOrbitEvent(uint32_t durationMs);
   void cutAtMidnight();
 
   bool active = false;
@@ -77,6 +81,12 @@ class ReadingSessionTracker {
   std::string docId;
   std::string title;
   std::string author;
+  std::string bookOrbitHash;
+  int64_t lastActivityEpoch = 0;
+  uint64_t pendingBookEventMs = 0;
+  uint32_t pendingBookEventStartTime = 0;
+  uint32_t pendingBookEventLocationTick = 0;
+  uint32_t lastBookLocationTick = 0;
 
   // Wall clock anchor at begin() — 0 if HalClock wasn't synced then.
   // We don't refresh this if HalClock becomes synced mid-session; we just

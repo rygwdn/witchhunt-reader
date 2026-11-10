@@ -750,6 +750,46 @@ KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgr
   return SERVER_ERROR;
 }
 
+KOReaderSyncClient::Error KOReaderSyncClient::uploadPageStats(const BookOrbitPageStatsBook& book,
+                                                            std::string& response) {
+  if (!hasCredentials()) return NO_CREDENTIALS;
+  if (book.hash.size() != 32 || book.events.empty() || book.events.size() > 32) return JSON_ERROR;
+  for (const unsigned char digit : book.hash) {
+    if (!std::isxdigit(digit)) return JSON_ERROR;
+  }
+  beginRequest("upload session stats");
+  if (!checkHeapForTls()) return NETWORK_ERROR;
+  // One bounded batch, allocated only during network sync, never in the page-turn path.
+  JsonDocument doc;
+  JsonObject item = doc["books"].to<JsonArray>().add<JsonObject>();
+  item["hash"] = book.hash;
+  JsonArray events = item["events"].to<JsonArray>();
+  for (const auto& event : book.events) {
+    if (!event.startTime || !event.durationSeconds || event.durationSeconds > 86400 || !event.totalPages ||
+        event.page > event.totalPages) return JSON_ERROR;
+    JsonObject value = events.add<JsonObject>();
+    value["page"] = event.page;
+    value["startTime"] = event.startTime;
+    value["durationSeconds"] = event.durationSeconds;
+    value["totalPages"] = event.totalPages;
+  }
+  doc["deviceId"] = DEVICE_ID;
+  doc["deviceModel"] = DEVICE_NAME;
+  doc["pluginVersion"] = CROSSPOINT_VERSION;
+  if (doc.overflowed()) return JSON_ERROR;
+  std::string body;
+  serializeJson(doc, body);
+  const esp_err_t err = performKoRequest("POST", KOREADER_STORE.getBaseUrl() + "/plugin/page-stats",
+                                        "application/json", body, response);
+  lastEspError = err;
+  if (err != ESP_OK) return NETWORK_ERROR;
+  if (lastHttpCode >= 300 && lastHttpCode < 400) return REDIRECT_ERROR;
+  if (shouldRejectBody(lastHttpCode, response)) return INVALID_RESPONSE;
+  if (lastHttpCode >= 200 && lastHttpCode < 300) return OK;
+  if (lastHttpCode == 401) return AUTH_FAILED;
+  return SERVER_ERROR;
+}
+
 const char* KOReaderSyncClient::lastFailureDetail() {
   const bool isUpload = (lastOperation && strcmp(lastOperation, "update progress") == 0);
   const bool hasReusableSession = g_keepSessionOpen && g_sessionHttp != nullptr;

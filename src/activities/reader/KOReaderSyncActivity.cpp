@@ -1,4 +1,5 @@
 #include "KOReaderSyncActivity.h"
+#include "BookOrbitReadingStatsSync.h"
 
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
@@ -656,6 +657,7 @@ void KOReaderSyncActivity::performUpload() {
   }
 
   saveOwnLastPush();
+  BookOrbitReadingStatsSync::drain();
 
   // Drop the radio while user reads the success screen; full teardown happens at the session end (wifi_session::end()).
   esp_wifi_stop();

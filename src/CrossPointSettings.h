@@ -859,6 +859,8 @@ class CrossPointSettings {
   // reader session advanced at least koSyncMinSessionPages pages, and is skipped when remote
   // progress is already ahead.
   uint8_t koSyncOnBookClose = 0;
+  // Explicit opt-in: send timestamped EPUB reading intervals to /plugin/page-stats.
+  uint8_t bookOrbitSessionStats = 0;
   // Pages that must be turned in a reader session before auto-push-on-close will fire. Opening a
   // book to check the cover or skim the TOC should not burn a network round-trip, but how much
   // reading counts as "a session" is a matter of taste — someone reading a page or two over

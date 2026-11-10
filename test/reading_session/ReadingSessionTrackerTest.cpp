@@ -12,6 +12,8 @@
 #include "HalClock.h"
 #include "ReadingSessionTracker.h"
 #include "ReadingStats.h"
+#include "BookOrbitReadingStatsOutbox.h"
+#include <HalStorage.h>
 
 namespace {
 
@@ -59,6 +61,7 @@ class Tracker : public ::testing::Test {
  protected:
   void SetUp() override {
     g_sessions.clear();
+    Storage.clear();
     host_clock::valueRef() = 1000;
     g_now = kBeforeMidnight;
     g_synced = true;
@@ -151,4 +154,52 @@ TEST_F(Tracker, AClockSetBackIsNoCut) {
   readFor(60);
   tracker.end();
   EXPECT_EQ(g_sessions.size(), 1u);
+}
+
+TEST_F(Tracker, StatsEventsKeepContentIdentityAndLocationsAcrossMidnight) {
+  const std::string hash(32, 'b');
+  tracker.begin("filename-id", "Title", "Author", hash, 10);
+  host_clock::valueRef() += 90000;
+  g_now += 90;
+  tracker.onBookPageTurn(20);
+  host_clock::valueRef() += 60000;
+  g_now += 60;
+  tracker.onBookPageTurn(30);  // Cut local session at midnight.
+  host_clock::valueRef() += 3000;
+  g_now += 3;
+  tracker.onBookPageTurn(40);
+  BookOrbitPageStatsBook batch;
+  ASSERT_TRUE(BookOrbitReadingStatsOutbox::nextBatch(batch, "", true));
+  EXPECT_EQ(batch.hash, hash);
+  ASSERT_EQ(batch.events.size(), 3u);
+  EXPECT_EQ(batch.events[0].page, 10u);
+  EXPECT_EQ(batch.events[0].durationSeconds, 90u);
+  EXPECT_EQ(batch.events[1].page, 20u);
+  EXPECT_EQ(batch.events[1].durationSeconds, 60u);
+  EXPECT_EQ(batch.events[2].page, 30u);
+  EXPECT_EQ(batch.events[2].durationSeconds, 3u);
+  EXPECT_EQ(tracker.getLivePages(), 3u);
+}
+
+TEST_F(Tracker, IdleClampDropsFractionsRatherThanBridgingTheGap) {
+  tracker.begin("filename-id", "Title", "Author", std::string(32, 'b'), 10);
+  host_clock::valueRef() += 1500;
+  g_now += 2;
+  tracker.onBookPageTurn(20);
+  host_clock::valueRef() += 98500;
+  g_now += 98;
+  tracker.onBookPageTurn(30);
+  host_clock::valueRef() += 500;
+  g_now += 1;
+  tracker.onBookPageTurn(40);
+  host_clock::valueRef() += 600;
+  g_now += 1;
+  tracker.onBookPageTurn(50);
+  BookOrbitPageStatsBook batch;
+  ASSERT_TRUE(BookOrbitReadingStatsOutbox::nextBatch(batch, "", true));
+  ASSERT_EQ(batch.events.size(), 3u);
+  EXPECT_EQ(batch.events[0].durationSeconds, 1u);
+  EXPECT_EQ(batch.events[1].durationSeconds, 90u);
+  EXPECT_EQ(batch.events[2].durationSeconds, 1u);
+  EXPECT_EQ(batch.events[2].startTime, static_cast<uint32_t>(kBeforeMidnight + 100));
 }

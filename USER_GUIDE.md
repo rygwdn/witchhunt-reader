@@ -859,6 +859,8 @@ A background sync leaves WiFi on if the screen you are using needs it. The X3 an
 
 **Send Document Metadata** (off by default) adds the book's details to every position it sends: its file name, title and authors, and, when the book gives them, its ISBN, Amazon ASIN, series and number in the series. A self-hosted server can use them to recognise the book; KOReader's own server ignores them. The ISBN, ASIN and series come from the Library's record of the book, so a book that has never been shown in the Library sends only its file name, title and authors. A book's `.opf` metadata file overrides them as it does its title.
 
+**BookOrbit Session Stats (WIP)** is off by default. Enable it only with a BookOrbit server that supports `POST /plugin/page-stats`. EPUB reading intervals are journaled on SD using the book's content partial-MD5 (independent of the position-sync matching setting), normalized location, synchronized start time and idle-clamped duration. Unsynchronized intervals still count locally but are not sent. Queued events are uploaded after a successful manual or background position push using the existing KOReader credentials. A whole batch must be acknowledged before its events are removed; unsupported servers and unmatched books leave them queued. Disabling this option stops capture on the next book open and stops draining without deleting pending events. Catalogs, snapshots, bookmarks and book-state sync are not enabled by it.
+
 ### 3.8 Sleep Screen
 
 The **Sleep Screen** setting controls what is displayed when the device goes to sleep:

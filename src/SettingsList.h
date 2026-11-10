@@ -723,6 +723,8 @@ inline void buildSettings(const RowSink& emit) {
     };
     return s;
   }());
+  emit(SettingInfo::Toggle(StrId::STR_BOOKORBIT_SESSION_STATS, &CrossPointSettings::bookOrbitSessionStats,
+                           "bookOrbitSessionStats", StrId::STR_KOREADER_SYNC));
 
 #if CROSSPOINT_KOREADER_AUTOSYNC
   emit(SettingInfo::DynamicToggle(
