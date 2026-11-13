@@ -900,7 +900,7 @@ void ReaderActivity::onEnter() {
   // from the second open on; a first open learns it from the load below, and such a font waits for it there.
   std::string cachedLanguage;
   const std::string languageOverride =
-      probedEpub ? RECENT_BOOKS.getBookByPath(initialBookPath).languageOverride : std::string{};
+      probedEpub ? RECENT_BOOKS.readerOverrides(initialBookPath).languageOverride : std::string{};
   bool languagePending = false;
   if (probedEpub && (!languageOverride.empty() || probedEpub->readCachedLanguage(cachedLanguage))) {
     if (!languageOverride.empty()) cachedLanguage = languageOverride;
