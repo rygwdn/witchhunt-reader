@@ -308,15 +308,12 @@ TEST(PagedTrieReader, TheRegistryHyphenatesThroughACardProvider) {
   ASSERT_TRUE(hyphenator->hasPatterns());
   const LanguageHyphenator reference =
       hyphenatorOf("de", {h.rootOffset, german->bytes.data() + hyphpack::kHeaderBytes, h.payloadSize});
-  Hyphenator::setLanguageHyphenator(hyphenator);
   std::vector<std::string> list = wordsFor("de");
   list.resize(std::min<size_t>(list.size(), 500));
   size_t broken = 0;
   for (const std::string& word : list) {
-    const std::vector<Hyphenator::BreakInfo> got = Hyphenator::breakOffsets(word, false);
-    Hyphenator::setLanguageHyphenator(&reference);
-    const std::vector<Hyphenator::BreakInfo> expected = Hyphenator::breakOffsets(word, false);
-    Hyphenator::setLanguageHyphenator(hyphenator);
+    const std::vector<Hyphenator::BreakInfo> got = Hyphenator::breakOffsets(word, false, hyphenator);
+    const std::vector<Hyphenator::BreakInfo> expected = Hyphenator::breakOffsets(word, false, &reference);
     ASSERT_EQ(got.size(), expected.size()) << word;
     for (size_t i = 0; i < got.size(); ++i) {
       EXPECT_EQ(got[i].byteOffset, expected[i].byteOffset) << word;
@@ -326,7 +323,6 @@ TEST(PagedTrieReader, TheRegistryHyphenatesThroughACardProvider) {
   }
   EXPECT_GT(broken, 100u);
   EXPECT_GT(file->reads, 0u);
-  Hyphenator::setLanguageHyphenator(nullptr);
   forgetPackPatterns();
   setHyphenationPatternProvider(nullptr);
 }
