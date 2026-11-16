@@ -3,7 +3,7 @@ SPINE 0 href=OEBPS/c00_Chapter_1.xhtml pages=1 truncated=0 cssFallback=0
  PAGE 0 elements=15 footnotes=0
   LINE y=0 x=0 align=2 mult=1.500 hfid=0 words=1
    W x=224 s=1 z=100 t=1
-  BOX y=36 x=72 w=316 h=6 edges=0/0,0/0,2/2,0/0 shaded=0
+  BOX y=36 x=69 w=322 h=6 edges=0/0,0/0,2/2,0/0 shaded=0
   LINE y=74 x=0 align=2 mult=1.500 hfid=0 words=2
    W x=155 s=0 z=100 t=This
    W x=214 s=0 z=100 t=Summer
@@ -144,7 +144,7 @@ SPINE 2 href=OEBPS/c01_Chapter_2_split_001.xhtml pages=1 truncated=0 cssFallback
  PAGE 0 elements=15 footnotes=0
   LINE y=0 x=0 align=2 mult=1.500 hfid=0 words=1
    W x=224 s=1 z=100 t=2
-  BOX y=36 x=72 w=316 h=6 edges=0/0,0/0,2/2,0/0 shaded=0
+  BOX y=36 x=69 w=322 h=6 edges=0/0,0/0,2/2,0/0 shaded=0
   LINE y=74 x=0 align=2 mult=1.500 hfid=0 words=2
    W x=155 s=0 z=100 t=This
    W x=214 s=0 z=100 t=Summer
@@ -285,7 +285,7 @@ SPINE 4 href=OEBPS/c04_text.xhtml pages=1 truncated=0 cssFallback=0
  PAGE 0 elements=15 footnotes=0
   LINE y=0 x=0 align=2 mult=1.500 hfid=0 words=1
    W x=193 s=1 z=100 t=Three
-  BOX y=36 x=72 w=316 h=6 edges=0/0,0/0,2/2,0/0 shaded=0
+  BOX y=36 x=69 w=322 h=6 edges=0/0,0/0,2/2,0/0 shaded=0
   LINE y=74 x=0 align=2 mult=1.500 hfid=0 words=2
    W x=155 s=0 z=100 t=This
    W x=214 s=0 z=100 t=Summer
@@ -431,7 +431,7 @@ SPINE 7 href=OEBPS/c05_split_002.xhtml pages=1 truncated=0 cssFallback=0
  PAGE 0 elements=15 footnotes=0
   LINE y=0 x=0 align=2 mult=1.500 hfid=0 words=1
    W x=222 s=1 z=100 t=4
-  BOX y=36 x=72 w=316 h=6 edges=0/0,0/0,2/2,0/0 shaded=0
+  BOX y=36 x=69 w=322 h=6 edges=0/0,0/0,2/2,0/0 shaded=0
   LINE y=74 x=0 align=2 mult=1.500 hfid=0 words=2
    W x=155 s=0 z=100 t=This
    W x=214 s=0 z=100 t=Summer
@@ -576,7 +576,7 @@ SPINE 9 href=OEBPS/c09_picture.xhtml pages=1 truncated=0 cssFallback=0
 SPINE 10 href=OEBPS/c10_empty.xhtml pages=0 truncated=0 cssFallback=0
 SPINE 11 href=OEBPS/c11_text.xhtml pages=1 truncated=0 cssFallback=0
  PAGE 0 elements=14 footnotes=0
-  BOX y=0 x=72 w=316 h=6 edges=0/0,0/0,2/2,0/0 shaded=0
+  BOX y=0 x=69 w=322 h=6 edges=0/0,0/0,2/2,0/0 shaded=0
   LINE y=38 x=0 align=2 mult=1.500 hfid=0 words=2
    W x=155 s=0 z=100 t=This
    W x=214 s=0 z=100 t=Summer

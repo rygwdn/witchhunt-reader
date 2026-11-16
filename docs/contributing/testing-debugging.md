@@ -35,6 +35,11 @@ cmake --build . --target LibraryIndexTest && ./library_index/LibraryIndexTest   
 
 A suite lives in its own directory under `test/` and is registered by an `add_subdirectory()` line in `test/CMakeLists.txt`; a new suite needs both. GoogleTest is fetched on the first configure. `test/README` has the offline KOReader sync checks, which the host toolchain cannot build.
 
+On macOS, use Docker/OrbStack when investigating Linux CI failures. Configure and build inside the Linux container;
+do not reuse a macOS CMake build directory. Build all default targets with bounded parallelism (for example, `-j2`),
+then run `ctest --test-dir <linux-build-dir> --output-on-failure -j1` inside that container. Serial execution avoids
+shared temporary-path interference. Keep the source snapshot, toolchain and logs identifiable when comparing runs.
+
 **Adding a test.** A test costs compile time more than run time, so keep the suite from outgrowing the code it covers:
 
 - Put a test in the suite that already covers the code. A new directory is another executable to compile and link; start one only for code no suite reaches.
@@ -46,13 +51,21 @@ A suite lives in its own directory under `test/` and is registered by an `add_su
 
 **Hand-run tools.** `epub_build_inventory`, `epub_pipeline_dump_noheap`, `ot_shape_cli`, `ot_shaper_probe` and `EpubParserBenchmark` are not tests, so the default build leaves them out. Ask for one by name: `cmake --build build/test --target ot_shape_cli`.
 
-**Golden files.** `EpubPipelineTest` compares a layout dump of every book in `test/epubs` against `test/epub_pipeline/goldens`. When a change is meant to move layout, regenerate them and say why in the commit:
+**Golden files.** The parameterized `SyntheticCorpus/EpubPipelineGoldenTest.MatchesGolden` cases compare layout dumps
+of books in `test/epubs` against `test/epub_pipeline/goldens`. Check that those cases are actually registered with
+`ctest -N -R EpubPipelineGoldenTest`; an executable passing without them does not verify its goldens. When a change is
+meant to move layout, review the differences, regenerate only the affected goldens and say why in the commit:
 
 ```sh
-UPDATE_GOLDENS=1 ctest -R EpubPipeline
+UPDATE_GOLDENS=1 ctest -R 'EpubPipelineGoldenTest.MatchesGolden/<affected-case>'
 ```
 
 When a change should move layout but not content, compare word streams rather than whole goldens: take the `t=` field of every `W x=… s=… z=… t=…` record in the dump, in order, before and after the change. Redirect stderr to a separate file first; an interleaved `BENCHMARK` line can split a record. The dump covers table cells too, in row order, so the word stream stays the same when a table switches between grid and paragraph layout. It does not cover anchors; `AnchorMapTest` and `AnchorPageAccuracyTest` do.
+
+Deferred heading runs own their line storage until placement; temporary bidi/shaping scratch still belongs in the
+build arena. Box frames use live page coordinates, so framed headings use the normal per-block keep-with-next path,
+and a heading preceding a box must be placed before that frame opens. `HeadingBlockLayoutFixture` and `BoxLayout`
+exercise both heap and lent-arena layouts; the box goldens also cover a framed heading crossing a page boundary.
 
 `HeapPeakRegression` guards the heap peak of a section build; see the next section.
 
