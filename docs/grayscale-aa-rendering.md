@@ -185,7 +185,7 @@ is never flipped in place.
 ## One-pass text AA, board by board
 
 How each board composes a one-pass page, its waveform, and what was measured. The setting is One-Pass
-Anti-Aliasing, off by default: #646 for the X4 Pro with UC8179 and the Murphy M3, #648 for the X3, #650 for the X4.
+Anti-Aliasing, off by default: #646 for the X4 Pro and the Murphy M3, #648 for the X3, #650 for the X4.
 Open work is in [future_work/display-and-refresh.md](future_work/display-and-refresh.md), "One-pass text AA".
 
 **Why it is an option.** Text passes by eye and, more to the point, the screen no longer flickers slightly when the AA
@@ -265,6 +265,15 @@ Literata 14, AA on, refresh every 30 pages. 74 one-pass pages: no panic, no comp
 
 **By eye, 2026-11-07, on this X4 Pro:** text looks okay, with no artifacts or ghosting, and it does not feel a lot
 faster, which fits the numbers above. Upstream issue #4344 reports text on a UC8279 unit as a large improvement.
+
+### X4 Pro with UC8279: charge-tracked single push
+
+The UC8279 Pro uses the charge-map composition described above, with 576 KB of PSRAM allocated when
+one-pass text is enabled. Variant `0x68` uses a local trial that extends the upstream white transition
+from 20 to 28 frames; the other variants keep the upstream 20-frame text bank.
+The SDK restores the panel's programmed voltages before a subsequent B/W or image refresh. The longer
+pulse is not a measured improvement: visual quality and ghosting still need testing on the corresponding
+UC8279 panels. The UC8179 rest-pass measurements above do not apply to this controller.
 
 ### Murphy M3: one gray, and a pixel at its target rests
 
