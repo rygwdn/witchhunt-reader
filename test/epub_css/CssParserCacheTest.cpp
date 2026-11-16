@@ -85,8 +85,12 @@ static void* rawAlloc(size_t bytes) {
   if (!realMalloc) {
     realMalloc = reinterpret_cast<malloc_fn_t>(dlsym(RTLD_NEXT, "malloc"));
     if (!realMalloc) {
+      // The address of an undefined weak symbol links on ELF (it binds to null) but
+      // not on Mach-O; the fallback only exists for glibc anyway.
+#if defined(__GLIBC__)
       extern void* __libc_malloc(size_t) __attribute__((weak));
       realMalloc = __libc_malloc;
+#endif
     }
   }
   return realMalloc ? realMalloc(bytes) : nullptr;
@@ -98,8 +102,10 @@ static void rawFree(void* p) {
   if (!realFree) {
     realFree = reinterpret_cast<free_fn_t>(dlsym(RTLD_NEXT, "free"));
     if (!realFree) {
+#if defined(__GLIBC__)
       extern void __libc_free(void*) __attribute__((weak));
       realFree = __libc_free;
+#endif
     }
   }
   if (realFree) realFree(p);

@@ -213,7 +213,8 @@ TEST(Utf8SearchFold, AsciiAsBefore) {
 TEST(Utf8SearchFold, NeverLongerAndKeepsWhatDoesNotDecode) {
   EXPECT_EQ(searchKey("İSTANBUL"), "istanbul");
   EXPECT_EQ(searchKey("STRAẞE"), "straße");
-  EXPECT_EQ(searchKey("A\xFF\xC3B"), "a\xFF\xC3b");
+  // Split the literals: a following hex digit would join the escape (\xC3b is out of range).
+  EXPECT_EQ(searchKey("A\xFF\xC3" "B"), "a\xFF\xC3" "b");
   const std::string mixed = "Ẁ İ ẞ Ä Ж Ω ΐ \xE2\x82";
   EXPECT_LE(searchKey(mixed).size(), mixed.size());
 }

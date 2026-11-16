@@ -16,6 +16,7 @@ target_include_directories(HalStorageTest BEFORE PRIVATE
 target_include_directories(HalStorageTest PRIVATE
   ${REPO_ROOT}/lib/hal
   ${REPO_ROOT}/lib/Logging
+  ${REPO_ROOT}/lib/EpdFont
   ${REPO_ROOT}/lib/EpdFont/ttf
   ${REPO_ROOT}/lib/Memory
   ${REPO_ROOT}/test/shims

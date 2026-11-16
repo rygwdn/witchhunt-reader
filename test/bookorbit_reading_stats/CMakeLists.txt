@@ -8,6 +8,7 @@ target_include_directories(BookOrbitReadingStatsOutboxTest PRIVATE
   ${REPO_ROOT}/test/shims
   ${REPO_ROOT}/src
   ${REPO_ROOT}/lib/hal
+  ${REPO_ROOT}/lib/FsHelpers
   ${REPO_ROOT}/lib/KOReaderSync
 )
 target_link_libraries(BookOrbitReadingStatsOutboxTest PRIVATE
