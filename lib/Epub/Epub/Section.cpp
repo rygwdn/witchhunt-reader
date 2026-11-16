@@ -38,7 +38,11 @@
 #include "parsers/ChapterHtmlSlimParser.h"
 
 namespace {
-constexpr uint8_t SECTION_FILE_VERSION = 134;  // v134: text-transform changes the displayed words (WB C1 v3)
+constexpr uint8_t SECTION_FILE_VERSION = 135;  // v135: heading runs and framed headings are placed with their
+                                               // following text, and an image's placement failure no longer
+                                               // consumes the block after it
+                                               // v134: text-transform changes the displayed words (WB C1 v3)
+                                               // v133: an inline id between blocks names the next block's first
                                                // line; a nested or degraded table's cell is laid out in parts and a
                                                // paragraph per block in it; a list marker in a cell is the cell's
                                                // v132: in a table, a TOC anchor breaks the page only before the

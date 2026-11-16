@@ -269,15 +269,14 @@ TEST_F(HeadingBlockLayoutFixture, HeadingRunTallerThanAPageSplitsWithoutLosingTe
   EXPECT_EQ(lines.back().text, "After");
 }
 
-TEST_F(HeadingBlockLayoutFixture, OversizedHeadingDoesNotLeaveHyphenatedWordsAtPageEnds) {
+TEST_F(HeadingBlockLayoutFixture, TallHeadingKeepsWholeWordsAcrossPages) {
   std::string body = "<h2>";
   for (unsigned i = 0; i < 24; ++i) body += "internationalization extraordinary ";
   body += "</h2><p>After</p>";
-  auto epub = std::make_shared<Epub>(makeBook("h2 { font-size: 100%; }\n", body),
-                                     (work / "cache").string());
+  auto epub = std::make_shared<Epub>(makeBook("h2 { font-size: 100%; }\n", body), (work / "cache").string());
   ASSERT_TRUE(epub->load(true));
   Section::BuildParams params;
-  params.viewportWidth = 120;
+  params.viewportWidth = 400;  // each word fits whole: headings no longer take automatic hyphenation
   params.viewportHeight = 160;
   params.lineCompression = TextScale();
   params.embeddedStyle = true;
@@ -285,7 +284,8 @@ TEST_F(HeadingBlockLayoutFixture, OversizedHeadingDoesNotLeaveHyphenatedWordsAtP
   GfxRenderer renderer;
   Section section(epub, 0, renderer);
   ASSERT_TRUE(section.createSectionFile(params, {}, /*skipEviction=*/true));
-  bool interiorHyphen = false;
+  ASSERT_GT(section.pageCount, 1);
+  std::string text;
   for (uint16_t pageIndex = 0; pageIndex < section.pageCount; ++pageIndex) {
     section.currentPage = pageIndex;
     const auto page = section.loadPageFromSectionFile();
@@ -295,12 +295,17 @@ TEST_F(HeadingBlockLayoutFixture, OversizedHeadingDoesNotLeaveHyphenatedWordsAtP
       if (element->getTag() != TAG_PageLine) continue;
       const auto& block = *static_cast<const PageLine&>(*element).getBlock();
       if (!block.wordCount()) continue;
-      interiorHyphen |= lastLineHyphen;
+      for (uint16_t word = 0; word < block.wordCount(); ++word) {
+        text += block.wordText(word);
+        text += ' ';
+      }
       lastLineHyphen = std::string_view(block.wordText(block.wordCount() - 1)).ends_with("-");
     }
     EXPECT_FALSE(lastLineHyphen) << "page " << pageIndex;
   }
-  EXPECT_TRUE(interiorHyphen) << "the heading must exercise automatic word splitting";
+  std::string expected;
+  for (unsigned i = 0; i < 24; ++i) expected += "internationalization extraordinary ";
+  EXPECT_EQ(text, expected + "After ");
 }
 
 namespace {

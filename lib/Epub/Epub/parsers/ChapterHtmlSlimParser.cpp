@@ -4020,9 +4020,12 @@ void ChapterHtmlSlimParser::startElement(void* userData, const char* name, const
                   self->startNewTextBlock(parentBlockStyle);
                 }
                 self->flushHeadingRun();
-                self->placeImageWithBlockSpacing(cachedImagePath, resolvedPath, alt, displayWidth, displayHeight,
-                                                 self->visibleTextOffset_,
-                                                 self->imageLinkHash(displayWidth, displayHeight));
+                if (!self->placeImageWithBlockSpacing(cachedImagePath, resolvedPath, alt, displayWidth, displayHeight,
+                                                      self->visibleTextOffset_,
+                                                      self->imageLinkHash(displayWidth, displayHeight))) {
+                  self->depth += 1;
+                  return;
+                }
                 self->pictureOnLine_ = true;
                 self->depth += 1;
                 return;
@@ -6412,6 +6415,8 @@ void ChapterHtmlSlimParser::makePages() {
     if (!currentTextBlock->isContinuation()) currentTextBlock->foldUniformWordSizes();
     resolveBlockFont(currentTextBlock->getBlockStyle());
   }
+  // Frames track live page coordinates and split as content is emitted. Their headings use the normal per-block
+  // keep-with-next path rather than a deferred run whose coordinates start at zero.
   const bool heading = currentTextBlock && !currentTextBlock->isEmpty() &&
                        currentTextBlock->getBlockStyle().keepWithNext &&
                        !currentTextBlock->isContinuation() &&

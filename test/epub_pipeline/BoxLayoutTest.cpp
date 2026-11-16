@@ -347,6 +347,24 @@ TEST_F(BoxLayout, ABorderedParagraphIsFramedWithItsPaddingInside) {
   EXPECT_EQ(0, after->x);
 }
 
+TEST_F(BoxLayout, AHeadingBeforeABoxStaysOutsideItsFrame) {
+  const auto pages = layout("<h2>Heading</h2><div class=\"box\"><p>inside</p></div><p>after</p>",
+                            std::string(kReset) + "h2 { font-size: 100%; } .box { border: 1px solid; padding: 5px; }");
+  ASSERT_EQ(1u, pages.size());
+  const PageView& page = pages[0];
+  ASSERT_EQ(1u, page.boxes.size());
+  const BoxView& box = page.boxes[0];
+  const LineView* heading = page.lineWith("Heading");
+  const LineView* inside = page.lineWith("inside");
+  const LineView* after = page.lineWith("after");
+  ASSERT_TRUE(heading && inside && after);
+  EXPECT_LT(heading->index, box.index);
+  EXPECT_LE(heading->y + kLine, box.y);
+  EXPECT_EQ(box.y + 6, inside->y);
+  EXPECT_EQ(inside->y + kLine + 6, box.bottom());
+  EXPECT_EQ(box.bottom(), after->y);
+}
+
 TEST_F(BoxLayout, AShadeKeepsItsTextOffItsEdges) {
   const auto pages = layout("<div class=\"note\">shaded</div>", std::string(kReset) + ".note { background: #eee; }");
   ASSERT_EQ(1u, pages.size());
