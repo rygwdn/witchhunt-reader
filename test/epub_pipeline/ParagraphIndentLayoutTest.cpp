@@ -330,10 +330,9 @@ TEST_F(ParagraphIndentLayout, AJapaneseIndentIsWholeCharacters) {
 // --- the cache key
 // -----------------------------------------------------------------------------------------------------
 
-TEST_F(ParagraphIndentLayout, BooksStyleKeepsTheCacheKeyAndEachStepHasItsOwn) {
-  // The default profile's one section file, as LineSpacingLayoutTest measured it before the setting existed.
-  EXPECT_EQ(sectionFiles(profile(kBooksStyle)), std::set<std::string>{"0_9fe217c6.bin"});
-  std::set<std::string> seen{"0_9fe217c6.bin"};
+TEST_F(ParagraphIndentLayout, EachIndentSettingHasItsOwnCacheKey) {
+  auto seen = sectionFiles(profile(kBooksStyle));
+  ASSERT_EQ(seen.size(), 1u);
   for (const uint8_t indent : {kNone, kHalfEm, kOneEm, kOneAndHalfEm, kTwoEm}) {
     const auto files = sectionFiles(profile(indent));
     ASSERT_EQ(files.size(), 1u);

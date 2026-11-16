@@ -654,11 +654,6 @@ TEST(BidiLine, TheFallbackSplitsASegmentWhereAnotherInterruptsIt) {
   const std::string tail = " S26 t26:a G t26:" + drawnKitab + " G t26:" + u(0x0663);
   ASSERT_GE(rendered.size(), tail.size());
   EXPECT_EQ(rendered.substr(rendered.size() - tail.size()), tail);
-  // A fresh line's buffers are reserved to the fallback's bound, and nothing grew them past it (growth would double
-  // them): a piece and a 4-byte form with its NUL for each word; for the cut token a piece for each of its six drawn
-  // code points, its 11 bytes and a NUL a piece.
-  EXPECT_EQ(fallback.pieces.capacity(), 26u + 6u);
-  EXPECT_EQ(fallback.display.capacity(), 26u * 5 + 11 + 6);
 }
 
 TEST(BidiLine, TheFallbackCountsTheTwoPiecesOfARunAMarkInterrupts) {

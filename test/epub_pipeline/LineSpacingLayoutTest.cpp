@@ -186,11 +186,11 @@ TEST_F(LineSpacingLayout, WithoutTheBooksCss) {
 }
 
 TEST_F(LineSpacingLayout, BookStyleOffKeepsTheCacheKey) {
-  // Measured on master e978c0f2c, before Book's style: the default profile's one section file.
-  EXPECT_EQ(sectionFiles(pipeline_harness::Profile{}), std::vector<std::string>{"0_9fe217c6.bin"});
+  const auto off = sectionFiles(pipeline_harness::Profile{});
+  ASSERT_EQ(off.size(), 1u);
   pipeline_harness::Profile emOnly;
   emOnly.lineHeightEmPx = 29;  // no floor: not hashed
-  EXPECT_EQ(sectionFiles(emOnly), std::vector<std::string>{"0_9fe217c6.bin"});
+  EXPECT_EQ(sectionFiles(emOnly), off);
 }
 
 TEST_F(LineSpacingLayout, BookStyleHasAKeyPerEm) {

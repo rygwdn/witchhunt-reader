@@ -729,9 +729,11 @@ TEST(SdFatAlloc, RandomRoundsKeepTheFatConsistentOnFat16) {
 TEST(SdFatAlloc, RandomRoundsKeepTheFatConsistentOnFat32) {
   Card card(2 * GB + 64 * MB);  // 32 KB clusters
   ASSERT_EQ(card.fatType, 32);
-  // Most of the card in one block of books low on it, so the rounds run near full.
-  ASSERT_TRUE(card.fill("/ballast.epub", static_cast<uint64_t>(card.lastCluster - 6000) * card.bytesPerCluster));
-  runRandomRounds(card, 400, 3886, 1200);
+  // Leave room for two maximum-size random files so the rounds repeatedly reach a full card.
+  constexpr uint32_t kMaxFileClusters = 1200;
+  ASSERT_TRUE(card.fill("/ballast.epub",
+                        static_cast<uint64_t>(card.lastCluster - 2 * kMaxFileClusters) * card.bytesPerCluster));
+  runRandomRounds(card, 400, 3886, kMaxFileClusters);
 }
 
 // A new folder's cluster is zeroed whatever its sectors held, eight sectors a write command rather than one

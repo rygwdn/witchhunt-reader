@@ -29,7 +29,7 @@ struct FontSnapshot {
 TEST(TtfRamCache, SwitchingAwayAndRestoringKeepsGlyphsKerningAndSkipsTheLoadingPopup) {
   constexpr uint32_t capacity = 2 * 1024 * 1024;
   ttf_test::MemoryFile original;
-  original.bytes = ttf_test::readFont("Bookerly/Bookerly-Regular.ttf");
+  original.bytes = ttf_test::readFont("SourceSerif4Caption/SourceSerif4Caption-Regular.ttf");
   ASSERT_FALSE(original.bytes.empty());
   ttf::FileSource sources[4] = {};
   sources[0] = original.source();
