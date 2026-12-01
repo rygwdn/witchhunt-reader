@@ -2,6 +2,7 @@ add_executable(BookOrbitReadingStatsOutboxTest
   BookOrbitReadingStatsOutboxTest.cpp
   ${REPO_ROOT}/src/BookOrbitReadingStatsOutbox.cpp
   ${REPO_ROOT}/src/ReadingStatsSlotFile.cpp
+  ${REPO_ROOT}/src/util/AsciiParse.cpp
 )
 target_include_directories(BookOrbitReadingStatsOutboxTest PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}

@@ -3,6 +3,7 @@ add_executable(ReadingSessionTrackerTest
   ${REPO_ROOT}/src/ReadingSessionTracker.cpp
   ${REPO_ROOT}/src/BookOrbitReadingStatsOutbox.cpp
   ${REPO_ROOT}/src/ReadingStatsSlotFile.cpp
+  ${REPO_ROOT}/src/util/AsciiParse.cpp
 )
 
 target_include_directories(ReadingSessionTrackerTest PRIVATE
