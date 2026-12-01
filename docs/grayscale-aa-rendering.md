@@ -269,11 +269,10 @@ faster, which fits the numbers above. Upstream issue #4344 reports text on a UC8
 ### X4 Pro with UC8279: charge-tracked single push
 
 The UC8279 Pro uses the charge-map composition described above, with 576 KB of PSRAM allocated when
-one-pass text is enabled. Variant `0x68` uses a local trial that extends the upstream white transition
-from 20 to 28 frames; the other variants keep the upstream 20-frame text bank.
-The SDK restores the panel's programmed voltages before a subsequent B/W or image refresh. The longer
-pulse is not a measured improvement: visual quality and ghosting still need testing on the corresponding
-UC8279 panels. The UC8179 rest-pass measurements above do not apply to this controller.
+one-pass text is enabled. The pinned SDK uses a 20-frame white transition. The separate 28-frame
+trial for variant `0x68` is not included in this pin.
+The SDK restores the panel's programmed voltages before a subsequent B/W or image refresh.
+The UC8179 rest-pass measurements above do not apply to this controller.
 
 ### Murphy M3: one gray, and a pixel at its target rests
 
