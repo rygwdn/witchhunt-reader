@@ -601,10 +601,8 @@ uint8_t epubProgressPercentByte(const Epub& epub, const int spineIndex, const in
 
 uint32_t sessionLocationTick(const Epub& epub, const int spine, const int page, const int count) {
   if (count <= 0) return 0;
-  const float progress = epub.calculateProgress(spine, static_cast<float>(page) / count);
-  if (!(progress > 0.0f)) return 0;
-  if (progress >= 1.0f) return ReadingSessionTracker::BOOKORBIT_LOCATION_TICKS;
-  return static_cast<uint32_t>(progress * ReadingSessionTracker::BOOKORBIT_LOCATION_TICKS);
+  return epub.calculateProgress(spine, ProgressPpb::of(page, count))
+      .partOf(ReadingSessionTracker::BOOKORBIT_LOCATION_TICKS);
 }
 
 int clampPercent(int percent) {
